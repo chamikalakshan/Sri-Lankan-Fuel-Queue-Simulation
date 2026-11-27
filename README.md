@@ -2,7 +2,7 @@
 
 How many pumps keep the mean wait at a crisis-era fuel station under one hour? This project is a verified M/M/c discrete-event simulation with confidence intervals, plus an in-browser demo.
 
-**Live demo:** https://&lt;user&gt;.github.io/fuel-queue-simulator/ &nbsp;·&nbsp; [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/<user>/fuel-queue-simulator/blob/main/notebook/fuel-queue-simulator.ipynb)
+**Live demo:** https://chamikalakshan.github.io/fuel-queue-simulator/ &nbsp;·&nbsp; [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/chamikalakshan/fuel-queue-simulator/blob/main/notebook/fuel-queue-simulator.ipynb)
 
 ![Web demo during a peak-demand run](figures/demo_screenshot.png)
 
