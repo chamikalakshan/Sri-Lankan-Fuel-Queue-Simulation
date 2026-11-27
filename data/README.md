@@ -17,4 +17,5 @@ Policy background comes from public sources (ICTA National Fuel Pass page; Centr
 | Asset | Source | Licence |
 |---|---|---|
 | Six vehicle models (sedan, taxi, SUV, hatchback, van, delivery) in `docs/models.js` | [Kenney Car Kit 3.1](https://kenney.nl/assets/car-kit), via [OpenGameArt](https://opengameart.org/content/car-kit) | CC0 1.0 (public domain) |
+| CEYPETCO sign image in `docs/models.js` | Photo supplied by the author, cropped | Trademark of Ceylon Petroleum Corporation, shown for illustrative context only; no affiliation or endorsement |
 | three.js r160 (loaded at runtime) | [jsDelivr](https://cdn.jsdelivr.net/npm/three@0.160.0/) | MIT |

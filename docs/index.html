@@ -4,174 +4,487 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fuel Queue Simulator</title>
-<meta name="description" content="Interactive M/M/c fuel-station queue: how many pumps keep the mean wait under one hour?">
+<meta name="description" content="Interactive fuel-station queue (M/M/c): how many pumps keep the mean wait under one hour?">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
+  /* ---------- Design tokens ---------- */
   :root {
-    --bg: #f6f7f9; --panel: #ffffff; --ink: #1d232b; --muted: #5d6874; --line: #dde2e8;
-    --accent: #1f6feb; --accent-ink: #ffffff; --warn: #c0392b; --ok: #1e8e3e; --amber: #d98e04;
-    --car: #3d7be0; --car-wait: #e08a1e; --pump: #eef2f6; --pump-busy: #fff4e0; --road: #e9ecf0;
+    --bg: #eef2f6; --bg-2: #e6ecf2; --surface: #ffffff; --surface-2: #f6f8fb; --ink: #0f172a; --muted: #536173;
+    --line: #dde4ec; --primary: #0b7476; --primary-ink: #ffffff; --primary-soft: #dff3f2;
+    --brand-red: #c8102e; --accent: #e8781e; --ok: #157a3c; --ok-soft: #e1f4e8; --warn: #b42318; --warn-soft: #fde8e6;
+    --amber: #b45309; --amber-soft: #fdf1df; --focus: #2563eb;
+    --car: #3d7be0; --car-wait: #e08a1e; --pump: #eef2f6; --pump-busy: #fff4e0; --road: #e3e8ee;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, .06), 0 1px 3px rgba(15, 23, 42, .08);
+    --shadow-md: 0 4px 16px rgba(15, 23, 42, .08), 0 2px 4px rgba(15, 23, 42, .05);
+    --radius: 16px; --radius-sm: 10px;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-      --bg: #0f141a; --panel: #171e26; --ink: #e6ebf0; --muted: #9aa7b4; --line: #2a3440;
-      --accent: #4c8dff; --accent-ink: #0b1016; --warn: #ff6b5b; --ok: #4cc06a; --amber: #f3b23c;
-      --car: #6aa0ff; --car-wait: #f3a53c; --pump: #202a35; --pump-busy: #3a2f1a; --road: #1d252e;
+      --bg: #0a1017; --bg-2: #0d151e; --surface: #121b26; --surface-2: #172230; --ink: #e8eef5; --muted: #9eabbb;
+      --line: #243244; --primary: #2bc0c2; --primary-ink: #052021; --primary-soft: #0f3134;
+      --brand-red: #ff5a6e; --accent: #f59a4a; --ok: #4bd17f; --ok-soft: #0f2b1b; --warn: #ff7b6e; --warn-soft: #3a1512;
+      --amber: #f5b74d; --amber-soft: #33240c; --focus: #7aa7ff;
+      --car: #6aa0ff; --car-wait: #f3a53c; --pump: #1b2633; --pump-busy: #3a2f1a; --road: #1c2734;
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, .4); --shadow-md: 0 6px 20px rgba(0, 0, 0, .35);
     }
   }
   :root[data-theme="dark"] {
-    --bg: #0f141a; --panel: #171e26; --ink: #e6ebf0; --muted: #9aa7b4; --line: #2a3440;
-    --accent: #4c8dff; --accent-ink: #0b1016; --warn: #ff6b5b; --ok: #4cc06a; --amber: #f3b23c;
-    --car: #6aa0ff; --car-wait: #f3a53c; --pump: #202a35; --pump-busy: #3a2f1a; --road: #1d252e;
+    --bg: #0a1017; --bg-2: #0d151e; --surface: #121b26; --surface-2: #172230; --ink: #e8eef5; --muted: #9eabbb;
+    --line: #243244; --primary: #2bc0c2; --primary-ink: #052021; --primary-soft: #0f3134;
+    --brand-red: #ff5a6e; --accent: #f59a4a; --ok: #4bd17f; --ok-soft: #0f2b1b; --warn: #ff7b6e; --warn-soft: #3a1512;
+    --amber: #f5b74d; --amber-soft: #33240c; --focus: #7aa7ff;
+    --car: #6aa0ff; --car-wait: #f3a53c; --pump: #1b2633; --pump-busy: #3a2f1a; --road: #1c2734;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, .4); --shadow-md: 0 6px 20px rgba(0, 0, 0, .35);
   }
+
+  /* ---------- Base ---------- */
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  body { margin: 0; background: var(--bg); color: var(--ink);
-         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  header { padding: 20px 16px 8px; max-width: 1180px; margin: 0 auto; }
-  h1 { font-size: 1.45rem; margin: 0 0 4px; letter-spacing: -0.01em; }
-  header p { margin: 0; color: var(--muted); }
-  main { max-width: 1180px; margin: 0 auto; padding: 8px 16px 32px;
-         display: grid; grid-template-columns: 320px 1fr; gap: 16px; }
-  @media (max-width: 880px) { main { grid-template-columns: 1fr; } }
-  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
-  .panel h2 { font-size: 0.95rem; margin: 0 0 10px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
-  label { display: block; font-weight: 600; margin-top: 10px; }
-  label span.val { float: right; font-weight: 500; font-variant-numeric: tabular-nums; }
-  input[type=range] { width: 100%; accent-color: var(--accent); }
-  select, input[type=number] { width: 100%; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--line);
-         background: var(--panel); color: var(--ink); font: inherit; }
-  .hint { color: var(--muted); font-size: 0.82rem; margin: 2px 0 0; }
-  .buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
-  button { font: inherit; font-weight: 600; padding: 8px 10px; border-radius: 7px; border: 1px solid var(--line);
-           background: var(--panel); color: var(--ink); cursor: pointer; }
-  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-  button:disabled { opacity: 0.5; cursor: not-allowed; }
-  button.wide { width: 100%; margin-top: 8px; }
-  .status { margin-top: 12px; padding: 8px 10px; border-radius: 7px; font-weight: 600; font-size: 0.9rem; }
-  .status.ok { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
-  .status.bad { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); }
-  .right { display: grid; gap: 16px; min-width: 0; }
-  canvas { width: 100%; display: block; border-radius: 8px; }
-  #scene { height: 230px; } #chart { height: 260px; }
-  .scene-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .scene-head h2 { margin: 0; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; color: var(--ink); background: radial-gradient(1200px 500px at 10% -10%, var(--primary-soft), transparent 60%), var(--bg);
+         font: 15px/1.55 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+  a { color: var(--primary); }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 8px; }
+  .skip { position: absolute; left: -999px; top: 8px; background: var(--surface); padding: 8px 12px; border-radius: 8px; z-index: 100; }
+  .skip:focus { left: 12px; }
+  .ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* ---------- App bar ---------- */
+  .appbar { position: sticky; top: 0; z-index: 40; backdrop-filter: saturate(1.4) blur(10px);
+            background: color-mix(in srgb, var(--surface) 82%, transparent); border-bottom: 1px solid var(--line); }
+  .appbar-in { max-width: 1320px; margin: 0 auto; padding: 10px 20px; display: flex; align-items: center; gap: 14px; }
+  .brand { display: flex; align-items: center; gap: 12px; margin-right: auto; min-width: 0; }
+  .brand-mark { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: #fff;
+                background: linear-gradient(135deg, var(--brand-red), #8f0b20); box-shadow: var(--shadow-sm); }
+  .brand-mark .ico { width: 22px; height: 22px; }
+  .brand h1 { font-size: 1.05rem; margin: 0; letter-spacing: -0.01em; white-space: nowrap; }
+  .brand p { margin: 0; color: var(--muted); font-size: 0.8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar-actions { display: flex; gap: 8px; }
+
+  /* ---------- Buttons ---------- */
+  button { font: inherit; cursor: pointer; touch-action: manipulation; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px;
+         border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-weight: 600;
+         transition: transform .12s ease, background-color .2s ease, border-color .2s ease, box-shadow .2s ease; }
+  .btn:hover { border-color: color-mix(in srgb, var(--primary) 45%, var(--line)); box-shadow: var(--shadow-sm); }
+  .btn:active { transform: scale(0.97); }
+  .btn.primary { background: var(--primary); color: var(--primary-ink); border-color: var(--primary); box-shadow: var(--shadow-sm); }
+  .btn.primary:hover { filter: brightness(1.06); }
+  .btn.ghost { background: transparent; }
+  .btn.icon { width: 44px; padding: 0; }
+  .btn.big { min-height: 54px; font-size: 1.05rem; border-radius: 14px; }
+  .btn[disabled] { opacity: .45; cursor: not-allowed; transform: none; }
+  .btn-label-sm { display: inline; }
+  @media (max-width: 640px) { .btn-label-sm { display: none; } .brand p { display: none; } }
+
+  /* ---------- Layout ---------- */
+  main { max-width: 1320px; margin: 0 auto; padding: 20px; display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 20px; align-items: start; }
+  @media (max-width: 1024px) { main { grid-template-columns: minmax(0, 1fr); } }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-sm); }
+  .card-pad { padding: 18px 20px; }
+  .side { position: sticky; top: 78px; display: grid; gap: 16px; }
+  @media (max-width: 1024px) { .side { position: static; } }
+  .eyebrow { font-size: 0.72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
+  .section + .section { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 16px; }
+  .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; }
+  canvas { max-width: 100%; }
+
+  /* ---------- Hero ---------- */
+  .hero { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 4px 2px; }
+  .hero h2 { margin: 0; font-size: clamp(1.25rem, 2.4vw, 1.75rem); letter-spacing: -0.02em; line-height: 1.25; }
+  .hero h2 em { font-style: normal; color: var(--primary); }
+  .steps { display: flex; gap: 8px; flex-wrap: wrap; list-style: none; padding: 0; margin: 0; }
+  .steps li { display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
+              padding: 6px 12px 6px 6px; font-size: 0.85rem; font-weight: 600; box-shadow: var(--shadow-sm); }
+  .steps b { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--primary); color: var(--primary-ink); font-size: 0.78rem; }
+
+  /* ---------- Presets ---------- */
+  .presets { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .preset { text-align: left; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); border-radius: 12px; padding: 10px 12px;
+            min-height: 60px; transition: border-color .2s, background-color .2s, transform .12s; }
+  .preset:hover { border-color: var(--primary); }
+  .preset:active { transform: scale(0.98); }
+  .preset[aria-pressed="true"] { border-color: var(--primary); background: var(--primary-soft); box-shadow: inset 0 0 0 1px var(--primary); }
+  .preset strong { display: block; font-size: 0.88rem; }
+  .preset span { display: block; font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
+  .preset.wide { grid-column: 1 / -1; }
+
+  /* ---------- Fields ---------- */
+  .field { margin-top: 14px; }
+  .field:first-child { margin-top: 0; }
+  .field-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .field label, .field .label { font-weight: 600; font-size: 0.92rem; }
+  .pill { font-weight: 700; font-size: 0.85rem; padding: 2px 10px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); }
+  .help { color: var(--muted); font-size: 0.8rem; margin: 4px 0 0; }
+  input[type=range] { width: 100%; height: 28px; accent-color: var(--primary); margin: 6px 0 0; cursor: pointer; }
+  .scale { display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--muted); margin-top: -2px; }
+  .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; margin-top: 8px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); }
+  .seg button { min-height: 38px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font-weight: 600; font-size: 0.88rem;
+                transition: background-color .18s ease, color .18s ease; }
+  .seg button:hover { color: var(--ink); }
+  .seg button[aria-checked="true"] { background: var(--surface); color: var(--primary); box-shadow: var(--shadow-sm); }
+  input[type=number] { width: 100%; min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line);
+                       background: var(--surface); color: var(--ink); font: inherit; }
+  details.adv summary { cursor: pointer; font-weight: 600; font-size: 0.88rem; color: var(--muted); list-style: none; display: flex; align-items: center; gap: 6px; min-height: 32px; }
+  details.adv summary::-webkit-details-marker { display: none; }
+  details.adv[open] summary .chev { transform: rotate(90deg); }
+  .chev { transition: transform .2s ease; }
+
+  /* ---------- Playback + load meter ---------- */
+  .play { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+  .kbd { font-size: 0.75rem; color: var(--muted); margin-top: 8px; }
+  kbd { font: 600 0.72rem Inter, system-ui, sans-serif; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; padding: 1px 6px; background: var(--surface-2); }
+  .load { margin-top: 14px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); }
+  .load-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 700; font-size: 0.9rem; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; }
+  .badge.ok { background: var(--ok-soft); color: var(--ok); } .badge.warn { background: var(--warn-soft); color: var(--warn); }
+  .badge.amber { background: var(--amber-soft); color: var(--amber); }
+  .badge .ico { width: 14px; height: 14px; }
+  .meter { position: relative; height: 10px; border-radius: 999px; background: var(--line); margin: 10px 0 6px; overflow: visible; }
+  .meter > i { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: linear-gradient(90deg, var(--ok), var(--amber) 75%, var(--warn)); transition: width .3s ease; }
+  .meter::after { content: ""; position: absolute; left: calc(100% / 1.2); top: -4px; bottom: -4px; width: 2px; background: var(--ink); opacity: .5; }
+  .load p { margin: 0; font-size: 0.82rem; color: var(--muted); }
+
+  /* ---------- Stage ---------- */
+  .stage { position: relative; overflow: hidden; }
+  .stage-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px 12px 20px; flex-wrap: wrap; }
+  .stage-head h3 { margin: 0; font-size: 1rem; display: flex; align-items: center; gap: 8px; }
+  .live-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); box-shadow: 0 0 0 0 transparent; }
+  .live-dot.on { background: #22c55e; animation: pulse 1.6s infinite; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, .55); } 100% { box-shadow: 0 0 0 10px rgba(34, 197, 94, 0); } }
+  @media (prefers-reduced-motion: reduce) { .live-dot.on { animation: none; } html { scroll-behavior: auto; } }
   .view-tools { display: flex; gap: 6px; }
-  .view-tools button { padding: 4px 10px; font-size: 0.82rem; }
-  .view-tools button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-  #scene3d { position: relative; height: 440px; margin-top: 10px; border-radius: 8px; overflow: hidden; background: #a9c8e8; }
-  #scene3d canvas { width: 100% !important; height: 100% !important; border-radius: 0; }
-  .tag3d { position: absolute; transform: translate(-50%, -100%); pointer-events: none; font: 600 12px system-ui, sans-serif;
-           color: #fff; background: rgba(20, 28, 38, 0.78); padding: 2px 7px; border-radius: 6px; white-space: nowrap; }
-  .tag3d.warn { background: rgba(192, 57, 43, 0.9); }
-  @media (max-width: 880px) { #scene3d { height: 340px; } }
-  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 12px; }
-  .stat { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
-  .stat .k { color: var(--muted); font-size: 0.78rem; }
-  .stat .v { font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .stat .s { color: var(--muted); font-size: 0.75rem; }
-  .two { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; }
-  @media (max-width: 880px) { .two { grid-template-columns: 1fr; } }
-  #checks div { margin: 4px 0; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
-  .pass { color: var(--ok); font-weight: 700; } .fail { color: var(--warn); font-weight: 700; }
-  details { margin-top: 4px; } summary { cursor: pointer; font-weight: 700; }
-  details p, details li { color: var(--ink); font-size: 0.9rem; }
-  code { font-size: 0.85em; background: var(--road); padding: 1px 4px; border-radius: 4px; }
-  footer { max-width: 1180px; margin: 0 auto; padding: 0 16px 24px; color: var(--muted); font-size: 0.8rem; }
+  .view-tools .btn { min-height: 38px; padding: 0 12px; font-size: 0.85rem; border-radius: 10px; }
+  .view-tools .btn[aria-pressed="true"] { background: var(--primary-soft); color: var(--primary); border-color: var(--primary); }
+  .viewport { position: relative; margin: 0 12px 12px; border-radius: 12px; overflow: hidden; background: #a9c8e8; }
+  #scene3d { position: relative; height: clamp(360px, 52vh, 560px); }
+  #scene3d canvas { width: 100% !important; height: 100% !important; display: block; }
+  #scene { width: 100%; height: 300px; display: block; background: var(--surface-2); }
+  .tag3d { position: absolute; transform: translate(-50%, -100%); pointer-events: none; font: 600 12px Inter, system-ui, sans-serif;
+           color: #fff; background: rgba(15, 23, 42, .78); padding: 3px 8px; border-radius: 8px; white-space: nowrap; }
+  .tag3d.warn { background: rgba(180, 35, 24, .92); }
+  .hud { position: absolute; left: 12px; top: 12px; display: flex; gap: 8px; flex-wrap: wrap; pointer-events: none; z-index: 2; }
+  .hud-chip { display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 12px; color: #fff; font-weight: 600; font-size: 0.85rem;
+              background: rgba(15, 23, 42, .62); backdrop-filter: blur(8px); border: 1px solid rgba(255, 255, 255, .14); }
+  .hud-chip .ico { width: 16px; height: 16px; opacity: .85; }
+  .hud-chip b { font-size: 1rem; }
+  .hint3d { position: absolute; right: 12px; bottom: 12px; z-index: 2; font-size: 0.75rem; color: #fff; padding: 5px 10px; border-radius: 10px;
+            background: rgba(15, 23, 42, .55); backdrop-filter: blur(6px); pointer-events: none; }
+  .empty-overlay { position: absolute; inset: 0; display: grid; place-items: center; z-index: 3; pointer-events: none; }
+  .empty-overlay .cta { pointer-events: auto; display: grid; justify-items: center; gap: 10px; text-align: center; padding: 18px 22px; border-radius: 16px;
+                        background: rgba(15, 23, 42, .6); backdrop-filter: blur(10px); color: #fff; border: 1px solid rgba(255,255,255,.16); }
+  .empty-overlay p { margin: 0; font-size: 0.88rem; opacity: .9; }
+
+  /* ---------- KPI cards ---------- */
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding: 0 12px 12px; }
+  @media (max-width: 760px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .kpi { border: 1px solid var(--line); background: var(--surface-2); border-radius: 14px; padding: 12px 14px; min-width: 0; }
+  .kpi-k { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 0.78rem; font-weight: 600; }
+  .kpi-k .ico { width: 15px; height: 15px; }
+  .kpi-v { font-size: 1.6rem; font-weight: 800; letter-spacing: -0.02em; margin-top: 2px; }
+  .kpi-v small { font-size: 0.85rem; font-weight: 600; color: var(--muted); margin-left: 2px; }
+  .kpi-s { color: var(--muted); font-size: 0.75rem; }
+  .mini { height: 6px; border-radius: 999px; background: var(--line); margin-top: 8px; overflow: hidden; }
+  .mini > i { display: block; height: 100%; width: 0; background: var(--primary); border-radius: 999px; transition: width .3s ease; }
+  .mini.over > i { background: var(--warn); }
+  .dots { display: flex; gap: 6px; margin-top: 10px; }
+  .dots span { width: 14px; height: 14px; border-radius: 5px; background: var(--line); }
+  .dots span.busy { background: var(--accent); }
+
+  /* ---------- Verdict ---------- */
+  .verdict { display: grid; grid-template-columns: auto 1fr auto; gap: 18px; align-items: center; padding: 18px 20px; }
+  @media (max-width: 760px) { .verdict { grid-template-columns: 1fr; } }
+  .verdict-icon { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; }
+  .verdict-icon .ico { width: 30px; height: 30px; }
+  .verdict.ok .verdict-icon { background: var(--ok-soft); color: var(--ok); }
+  .verdict.bad .verdict-icon { background: var(--warn-soft); color: var(--warn); }
+  .verdict.amber .verdict-icon { background: var(--amber-soft); color: var(--amber); }
+  .verdict h3 { margin: 0; font-size: 1.15rem; letter-spacing: -0.01em; }
+  .verdict p { margin: 4px 0 0; color: var(--muted); font-size: 0.88rem; }
+  .verdict-num { text-align: right; }
+  @media (max-width: 760px) { .verdict-num { text-align: left; } }
+  .verdict-num b { font-size: 2rem; font-weight: 800; letter-spacing: -0.03em; display: block; line-height: 1.1; }
+  .verdict-num span { color: var(--muted); font-size: 0.78rem; }
+  .rec { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding-top: 12px; border-top: 1px dashed var(--line); font-size: 0.86rem; }
+  .rec .pumpchip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); font-weight: 600; }
+  .rec .pumpchip.good { border-color: var(--ok); color: var(--ok); background: var(--ok-soft); }
+  .rec .pumpchip.bad { color: var(--muted); }
+
+  /* ---------- Tabs ---------- */
+  .tabs { display: flex; gap: 4px; padding: 6px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+  .tab { min-height: 42px; padding: 0 14px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font-weight: 600; white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; }
+  .tab:hover { color: var(--ink); background: var(--surface-2); }
+  .tab[aria-selected="true"] { color: var(--primary); background: var(--primary-soft); }
+  .tabpanel { padding: 18px 20px; }
+  #chart { width: 100%; height: 300px; display: block; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.8rem; color: var(--muted); margin-top: 10px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 14px; height: 4px; border-radius: 2px; display: inline-block; }
+  .checks { display: grid; gap: 10px; }
+  .check { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); font-size: 0.88rem; }
+  .check .ico { width: 20px; height: 20px; margin-top: 1px; }
+  .check.pass .ico { color: var(--ok); } .check.fail .ico { color: var(--warn); }
+  .check b { display: block; }
+  .check span { color: var(--muted); }
+  .summary-ok { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--ok); margin-bottom: 12px; }
+  .summary-bad { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--warn); margin-bottom: 12px; }
+  .prose { max-width: 75ch; font-size: 0.92rem; }
+  .prose h4 { margin: 18px 0 6px; font-size: 0.95rem; }
+  .prose h4:first-child { margin-top: 0; }
+  .prose p { margin: 0 0 8px; }
+  code { font-size: 0.85em; background: var(--surface-2); border: 1px solid var(--line); padding: 1px 5px; border-radius: 6px; }
+
+  /* ---------- Toast + guide ---------- */
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0; z-index: 60; pointer-events: none;
+           display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 14px; background: #0f172a; color: #fff; box-shadow: var(--shadow-md);
+           font-weight: 600; font-size: 0.9rem; transition: opacity .2s ease, transform .2s ease; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .scrim { position: fixed; inset: 0; z-index: 80; background: rgba(2, 6, 23, .55); display: grid; place-items: center; padding: 16px; }
+  .dialog { width: min(520px, 100%); background: var(--surface); color: var(--ink); border-radius: 20px; box-shadow: var(--shadow-md); border: 1px solid var(--line); overflow: hidden; }
+  .dialog-body { padding: 24px 24px 8px; }
+  .dialog-step { font-size: 0.75rem; font-weight: 700; color: var(--primary); letter-spacing: .08em; text-transform: uppercase; }
+  .dialog h3 { margin: 6px 0 8px; font-size: 1.3rem; letter-spacing: -0.02em; }
+  .dialog p { margin: 0 0 10px; color: var(--muted); }
+  .dialog-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 16px 24px 20px; }
+  .pips { display: flex; gap: 6px; }
+  .pips i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+  .pips i.on { background: var(--primary); width: 22px; border-radius: 4px; }
+  footer { max-width: 1320px; margin: 0 auto; padding: 4px 20px 32px; color: var(--muted); font-size: 0.78rem; }
+  footer p { margin: 4px 0; }
 </style>
 </head>
 <body>
-<header>
-  <h1>Fuel Queue Simulator</h1>
-  <p>One shared first-come, first-served line feeding 1–4 identical pumps (M/M/c). How many pumps keep the mean wait under one hour?</p>
+<a class="skip" href="#stage">Skip to the simulation</a>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-fuel" viewBox="0 0 24 24"><path d="M3 22h12"/><path d="M4 9h10"/><path d="M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18"/><path d="M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 2 2a2 2 0 0 0 2-2V9.83a2 2 0 0 0-.59-1.42L18 5"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="i-car" viewBox="0 0 24 24"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></symbol>
+    <symbol id="i-timer" viewBox="0 0 24 24"><path d="M10 2h4"/><path d="M12 14l3-3"/><circle cx="12" cy="14" r="8"/></symbol>
+    <symbol id="i-gauge" viewBox="0 0 24 24"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></symbol>
+    <symbol id="i-exit" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/></symbol>
+  </defs>
+</svg>
+
+<header class="appbar">
+  <div class="appbar-in">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true"><svg class="ico"><use href="#i-fuel"/></svg></div>
+      <div><h1>Fuel Queue Simulator</h1><p>Sri Lanka 2022 · one shared line, 1–4 pumps (M/M/c)</p></div>
+    </div>
+    <div class="bar-actions">
+      <button class="btn ghost" id="btnGuide" type="button"><svg class="ico"><use href="#i-help"/></svg><span class="btn-label-sm">Guide</span></button>
+      <button class="btn ghost icon" id="btnTheme" type="button" aria-label="Switch colour theme"><svg class="ico" id="themeIco"><use href="#i-moon"/></svg></button>
+    </div>
+  </div>
 </header>
 
-<main>
-  <section class="panel" aria-label="Controls">
-    <h2>Parameters</h2>
-    <label for="lam">Arrival rate λ <span class="val" id="lamV"></span></label>
-    <input id="lam" type="range" min="1" max="40" step="0.5" value="24">
-    <p class="hint">Vehicles per hour for the whole station.</p>
-
-    <label for="svc">Mean pump occupancy s <span class="val" id="svcV"></span></label>
-    <input id="svc" type="range" min="2" max="6" step="0.25" value="4">
-    <p class="hint">Minutes a vehicle holds a pump (4 = baseline, 3 = hypothetical QR scenario).</p>
-
-    <label for="pumps">Number of pumps c <span class="val" id="pumpsV"></span></label>
-    <input id="pumps" type="range" min="1" max="4" step="1" value="2">
-
-    <label for="balk">Balking threshold K</label>
-    <select id="balk">
-      <option value="off" selected>Off (core model: everyone joins)</option>
-      <option value="0">0</option><option value="2">2</option><option value="5">5</option><option value="10">10</option>
-    </select>
-    <p class="hint">Extension: a driver leaves if all pumps are busy and K or more are waiting.</p>
-
-    <label for="speed">Speed <span class="val" id="speedV"></span></label>
-    <input id="speed" type="range" min="1" max="300" step="1" value="8">
-    <p class="hint">Simulated minutes per real second (does not change the results).</p>
-
-    <label for="seed">Seed</label>
-    <input id="seed" type="number" value="4042" min="0" step="1">
-
-    <div class="buttons">
-      <button id="start" class="primary">Start</button>
-      <button id="pause">Pause</button>
-      <button id="reset">Reset</button>
-    </div>
-    <div id="status" class="status ok"></div>
-    <p class="hint" id="frozen"></p>
-
-    <details>
-      <summary>About / How to use</summary>
-      <p><b>Model.</b> Vehicles arrive at random (exponential gaps, mean 60/λ min) and join one line. The head of the line takes the lowest-numbered free pump. Pump occupancy is exponential with mean s minutes. The engine is a next-event simulation: the clock jumps from one arrival or completion to the next. At a shared time it releases finished pumps, then serves drivers already waiting, then adds new arrivals, exactly like the companion notebook.</p>
-      <p><b>3D view.</b> Cars arrive on the road, wait in a snaking line, drive to the first free pump (a green ring shows refuelling progress) and leave. With balking on, drivers who see a long line drive past. Drag to orbit, scroll to zoom, and use <b>Night</b>, <b>Reset view</b> or <b>2D view</b>. The 3D view needs WebGL and an internet connection for three.js; otherwise the page uses the 2D view. The animation reads the engine state only and never changes the results.</p>
-      <p><b>How to use.</b> Set λ, s and c, then press <b>Start</b>. <b>Pause</b> freezes the run. <b>Reset</b> clears it. Parameters are frozen during a run, so change them after Reset.</p>
-      <p><b>Try this.</b> Start with 24 veh/h, 4 min and 2 pumps: the live mean settles near the Erlang-C value of 7.1 min. Then reset, set λ = 29.5 and watch the line grow; the analytic chart jumps to 117 min. Add a third pump, or set s = 3 (the QR scenario), and the wait falls to a few minutes.</p>
-      <p><b>Reading the outputs.</b> <i>Mean wait so far</i> averages (service start − arrival) over the vehicles that have started service, including the empty start, so it is a finite-run number, not a steady-state estimate. The chart shows the Erlang-C steady-state wait for 1–4 pumps at the current λ and s. Where λ and s match the notebook grid (λ = 10, 24, 29.5; s = 3, 4), it also shows the notebook's 30-run mean and 95% CI. The dashed red line is the 60-minute target. When ρ ≥ 1 there is no steady state, so the line grows without limit.</p>
-      <p><b>Reference checks.</b> (1) The fixed three-vehicle fixture must give waits [0, 2, 3] min (one pump) and [0, 0, 1] min (two pumps), with means within 10<sup>−9</sup> min of the notebook's 5/3 and 1/3. (2) The browser engine runs 30 replications of the starter case (24 veh/h, 4 min, 2 pumps, warm-up 2,000 + measurement 20,000 min) and must match the notebook's 7.222 min within 1.0 min. The browser uses its own random generator, so this is a statistical match.</p>
-      <p><b>Limitations.</b> The inputs are assumed, not measured. Arrivals have a constant rate, fuel never runs out, and a short live run is noisy. Use the notebook for estimates with confidence intervals.</p>
-    </details>
+<main id="main">
+  <section class="hero" aria-label="Introduction">
+    <h2>How many pumps keep the <em>average wait under one hour</em>?</h2>
+    <ol class="steps" aria-label="How to use">
+      <li><b>1</b>Pick a scenario</li>
+      <li><b>2</b>Press Start</li>
+      <li><b>3</b>Read the verdict</li>
+    </ol>
   </section>
 
-  <div class="right">
-    <section class="panel" aria-label="Live simulation">
-      <div class="scene-head">
-        <h2>Live station</h2>
-        <div class="view-tools" id="viewTools" hidden>
-          <button id="btnNight" type="button" aria-pressed="false">Night</button>
-          <button id="btnCam" type="button">Reset view</button>
-          <button id="btn2d" type="button" aria-pressed="false">2D view</button>
+  <!-- ===================== Controls ===================== -->
+  <aside class="side" aria-label="Controls">
+    <section class="card card-pad">
+      <div class="section">
+        <p class="eyebrow">Quick scenarios</p>
+        <div class="presets" role="group" aria-label="Scenario presets">
+          <button class="preset" type="button" data-preset="starter" aria-pressed="false"><strong>Busy day</strong><span>24 cars/h · 2 pumps</span></button>
+          <button class="preset" type="button" data-preset="peak" aria-pressed="false"><strong>Crisis peak</strong><span>29.5 cars/h · 2 pumps</span></button>
+          <button class="preset" type="button" data-preset="third" aria-pressed="false"><strong>Add a 3rd pump</strong><span>29.5 cars/h · 3 pumps</span></button>
+          <button class="preset" type="button" data-preset="qr" aria-pressed="false"><strong>QR fuel pass</strong><span>3-min service · 2 pumps</span></button>
+          <button class="preset wide" type="button" data-preset="balk" aria-pressed="false"><strong>Drivers give up</strong><span>Peak, but drivers leave if 5+ are waiting</span></button>
         </div>
       </div>
-      <div id="scene3d" hidden role="img" aria-label="3D fuel station: cars queue in a snaking line and drive to the pumps"></div>
-      <p class="hint" id="hint3d" hidden>Drag to orbit · scroll to zoom · right-drag to pan. Vehicles: Kenney Car Kit (CC0).</p>
-      <canvas id="scene" height="230" role="img" aria-label="Animated queue: vehicles wait in a line and move to pumps"></canvas>
-      <div class="stats">
-        <div class="stat"><div class="k">Simulated time</div><div class="v" id="sTime">0.0 h</div><div class="s" id="sTimeMin">0 min</div></div>
-        <div class="stat"><div class="k">Waiting now</div><div class="v" id="sWait">0</div><div class="s">vehicles in the line</div></div>
-        <div class="stat"><div class="k">Pumps busy</div><div class="v" id="sBusy">0 / 2</div><div class="s" id="sUtil">utilisation so far —</div></div>
-        <div class="stat"><div class="k">Mean wait so far</div><div class="v" id="sMeanW">—</div><div class="s" id="sMeanN">n = 0 started</div></div>
-        <div class="stat"><div class="k">Mean queue so far</div><div class="v" id="sMeanQ">—</div><div class="s">time-weighted, vehicles</div></div>
-        <div class="stat"><div class="k">Erlang-C target</div><div class="v" id="sTarget">—</div><div class="s" id="sTargetS">steady-state Wq</div></div>
-        <div class="stat"><div class="k">Balked</div><div class="v" id="sBalk">0</div><div class="s" id="sBalkS">balking off</div></div>
+
+      <div class="section">
+        <p class="eyebrow">Station settings</p>
+        <div class="field">
+          <div class="field-head"><label for="lam">Cars arriving</label><span class="pill num" id="lamV"></span></div>
+          <input id="lam" type="range" min="1" max="40" step="0.5" value="24" aria-describedby="lamH">
+          <div class="scale" aria-hidden="true"><span>1</span><span>quiet</span><span>busy</span><span>40 / h</span></div>
+          <p class="help" id="lamH">Average number of vehicles per hour arriving at the whole station (λ).</p>
+        </div>
+        <div class="field">
+          <div class="field-head"><label for="svc">Time at the pump</label><span class="pill num" id="svcV"></span></div>
+          <input id="svc" type="range" min="2" max="6" step="0.25" value="4" aria-describedby="svcH">
+          <div class="scale" aria-hidden="true"><span>2 min</span><span>QR 3</span><span>4 baseline</span><span>6 min</span></div>
+          <p class="help" id="svcH">Average minutes one vehicle occupies a pump, including payment or the QR check (s).</p>
+        </div>
+        <div class="field">
+          <div class="field-head"><span class="label" id="pumpsL">Number of pumps</span><span class="pill num" id="pumpsV"></span></div>
+          <div class="seg" role="radiogroup" aria-labelledby="pumpsL" data-target="pumps">
+            <button type="button" role="radio" data-v="1">1</button><button type="button" role="radio" data-v="2">2</button>
+            <button type="button" role="radio" data-v="3">3</button><button type="button" role="radio" data-v="4">4</button>
+          </div>
+          <input type="hidden" id="pumps" value="2">
+        </div>
+        <div class="field">
+          <div class="field-head"><span class="label" id="balkL">Drivers give up when</span></div>
+          <div class="seg" role="radiogroup" aria-labelledby="balkL" data-target="balk">
+            <button type="button" role="radio" data-v="off">Never</button><button type="button" role="radio" data-v="0">Any</button>
+            <button type="button" role="radio" data-v="2">2+</button><button type="button" role="radio" data-v="5">5+</button><button type="button" role="radio" data-v="10">10+</button>
+          </div>
+          <input type="hidden" id="balk" value="off">
+          <p class="help">Balking: an arriving driver leaves if every pump is busy and at least this many are already waiting.</p>
+        </div>
+      </div>
+
+      <div class="section">
+        <p class="eyebrow">Playback</p>
+        <div class="play">
+          <button class="btn primary big" id="start" type="button"><svg class="ico" id="startIco"><use href="#i-play"/></svg><span id="startTxt">Start simulation</span></button>
+          <button class="btn big icon" id="reset" type="button" aria-label="Reset the simulation"><svg class="ico"><use href="#i-reset"/></svg></button>
+        </div>
+        <div class="field">
+          <div class="field-head"><span class="label" id="speedL">Animation speed</span><span class="pill num" id="speedV"></span></div>
+          <div class="seg" role="radiogroup" aria-labelledby="speedL" data-target="speed">
+            <button type="button" role="radio" data-v="2">Slow</button><button type="button" role="radio" data-v="8">Normal</button>
+            <button type="button" role="radio" data-v="30">Fast</button><button type="button" role="radio" data-v="120">Turbo</button>
+          </div>
+          <input type="hidden" id="speed" value="8">
+          <p class="help">Changes only how fast the clock runs on screen, never the results.</p>
+        </div>
+        <details class="adv field">
+          <summary><svg class="ico chev"><use href="#i-chev"/></svg>Advanced: random seed</summary>
+          <label for="seed" class="help">The same seed replays the same arrivals.</label>
+          <input id="seed" type="number" value="4042" min="0" step="1">
+        </details>
+        <p class="kbd">Shortcuts: <kbd>Space</kbd> start / pause · <kbd>R</kbd> reset</p>
+        <div class="load" aria-live="polite">
+          <div class="load-top"><span>Pump workload <span class="num" id="rhoV"></span></span><span class="badge ok" id="status"></span></div>
+          <div class="meter" aria-hidden="true"><i id="rhoBar"></i></div>
+          <p id="rhoMsg"></p>
+        </div>
+      </div>
+    </section>
+  </aside>
+
+  <!-- ===================== Results ===================== -->
+  <div class="stack">
+    <section class="card stage" id="stage" aria-label="Live station">
+      <div class="stage-head">
+        <h3><span class="live-dot" id="liveDot" aria-hidden="true"></span>Live station <span class="help" id="liveTxt" style="margin:0">ready</span></h3>
+        <div class="view-tools" id="viewTools" hidden>
+          <button class="btn" id="btnNight" type="button" aria-pressed="false"><svg class="ico"><use href="#i-moon"/></svg><span class="btn-label-sm">Night</span></button>
+          <button class="btn" id="btnCam" type="button"><svg class="ico"><use href="#i-camera"/></svg><span class="btn-label-sm">Reset view</span></button>
+          <button class="btn" id="btn2d" type="button" aria-pressed="false"><svg class="ico"><use href="#i-layers"/></svg><span class="btn-label-sm">2D</span></button>
+        </div>
+      </div>
+      <div class="viewport">
+        <div class="hud" aria-hidden="true">
+          <div class="hud-chip"><svg class="ico"><use href="#i-clock"/></svg><span>Clock</span><b class="num" id="hudTime">0.0 h</b></div>
+          <div class="hud-chip"><svg class="ico"><use href="#i-car"/></svg><span>Waiting</span><b class="num" id="hudWait">0</b></div>
+        </div>
+        <div id="scene3d" hidden role="img" aria-label="3D Sri Lankan fuel station: cars and tuk-tuks queue in a snaking line and drive to the pumps"></div>
+        <canvas id="scene" height="300" role="img" aria-label="Animated queue: vehicles wait in a line and move to pumps"></canvas>
+        <div class="hint3d" id="hint3d" hidden>Drag to rotate · scroll to zoom · right-drag to pan</div>
+        <div class="empty-overlay" id="emptyOverlay">
+          <div class="cta">
+            <button class="btn primary big" id="overlayStart" type="button"><svg class="ico"><use href="#i-play"/></svg>Start simulation</button>
+            <p>or choose a quick scenario on the left</p>
+          </div>
+        </div>
+      </div>
+      <div class="kpis">
+        <div class="kpi"><div class="kpi-k"><svg class="ico"><use href="#i-car"/></svg>Waiting now</div><div class="kpi-v num" id="sWait">0</div><div class="kpi-s">vehicles in the line</div></div>
+        <div class="kpi"><div class="kpi-k"><svg class="ico"><use href="#i-timer"/></svg>Average wait so far</div><div class="kpi-v num" id="sMeanW">—</div><div class="mini" id="waitBar"><i></i></div><div class="kpi-s" id="sMeanN">target: under 60 min</div></div>
+        <div class="kpi"><div class="kpi-k"><svg class="ico"><use href="#i-fuel"/></svg>Pumps busy</div><div class="kpi-v num" id="sBusy">0 / 2</div><div class="dots" id="pumpDots" aria-hidden="true"></div><div class="kpi-s" id="sUtil">busy 0% of the time</div></div>
+        <div class="kpi"><div class="kpi-k"><svg class="ico"><use href="#i-exit"/></svg>Drivers gave up</div><div class="kpi-v num" id="sBalk">0</div><div class="kpi-s" id="sBalkS">balking off</div></div>
       </div>
     </section>
 
-    <div class="two">
-      <section class="panel" aria-label="Wait versus pumps chart">
-        <h2>Mean wait vs number of pumps</h2>
-        <canvas id="chart" height="260" role="img" aria-label="Chart of mean wait for 1 to 4 pumps"></canvas>
-        <p class="hint" id="chartNote"></p>
-      </section>
-      <section class="panel" aria-label="Reference checks">
-        <h2>Consistency with the notebook</h2>
-        <button id="runChecks" class="wide">Run reference checks</button>
-        <div id="checks"><div class="hint">Checks run automatically when the page loads.</div></div>
-      </section>
-    </div>
+    <section class="card verdict ok" id="verdict" aria-live="polite" aria-label="Verdict">
+      <div class="verdict-icon"><svg class="ico" id="verdictIco"><use href="#i-check"/></svg></div>
+      <div><h3 id="verdictTitle">Meets the 1-hour target</h3><p id="verdictText"></p></div>
+      <div class="verdict-num"><b class="num" id="sTarget">—</b><span id="sTargetS">long-run average wait (Erlang-C)</span></div>
+      <div class="rec" id="rec"></div>
+    </section>
+
+    <section class="card" aria-label="Details">
+      <div class="tabs" role="tablist" aria-label="Details">
+        <button class="tab" role="tab" id="tab-chart" aria-controls="panel-chart" aria-selected="true"><svg class="ico"><use href="#i-chart"/></svg>Pumps vs wait</button>
+        <button class="tab" role="tab" id="tab-checks" aria-controls="panel-checks" aria-selected="false" tabindex="-1"><svg class="ico"><use href="#i-shield"/></svg>Notebook checks <span class="badge ok" id="checksBadge" style="margin-left:2px">…</span></button>
+        <button class="tab" role="tab" id="tab-about" aria-controls="panel-about" aria-selected="false" tabindex="-1"><svg class="ico"><use href="#i-book"/></svg>How it works</button>
+      </div>
+      <div class="tabpanel" role="tabpanel" id="panel-chart" aria-labelledby="tab-chart">
+        <canvas id="chart" height="300" role="img" aria-label="Chart of average wait for 1 to 4 pumps, log scale, with the 60-minute target"></canvas>
+        <div class="legend">
+          <span><i style="background:var(--primary)"></i>Erlang-C long-run average</span>
+          <span><i style="background:var(--amber)"></i>Notebook result, 95% CI (30 runs)</span>
+          <span><i style="background:var(--ok)"></i>This live run so far</span>
+          <span><i style="background:var(--warn)"></i>60-minute target</span>
+        </div>
+        <p class="help" id="chartNote"></p>
+      </div>
+      <div class="tabpanel" role="tabpanel" id="panel-checks" aria-labelledby="tab-checks" hidden>
+        <div id="checks"><p class="help">Checks run automatically when the page loads.</p></div>
+        <button class="btn" id="runChecks" type="button" style="margin-top:12px"><svg class="ico"><use href="#i-reset"/></svg>Run the checks again</button>
+      </div>
+      <div class="tabpanel prose" role="tabpanel" id="panel-about" aria-labelledby="tab-about" hidden>
+        <h4>The model</h4>
+        <p>Vehicles arrive at random (exponential gaps averaging 60/λ minutes) and join one shared first-come, first-served line. The driver at the front takes the lowest-numbered free pump, and pump time is exponential with mean s minutes. This is the M/M/c queue. The engine is a next-event simulation: the clock jumps from one arrival or pump completion to the next. At a shared moment it frees finished pumps, then serves drivers already waiting, then adds new arrivals, exactly like the companion notebook.</p>
+        <h4>Reading the results</h4>
+        <p><b>Average wait so far</b> is the average time from arrival to reaching a pump for drivers served so far in this live run. It includes the empty start, so it is noisy. The <b>verdict</b> uses the Erlang-C formula, which gives the exact long-run average for these settings. When the workload is 100% or more there is no long-run average: the line grows without limit. The chart compares 1–4 pumps; where your settings match the notebook grid (λ = 10, 24 or 29.5; s = 3 or 4) it also shows the notebook's 30-run means with 95% confidence intervals.</p>
+        <h4>The 3D view</h4>
+        <p>Cars and tuk-tuks arrive on the road, wait in a snaking line and drive to the first free pump; a green ring shows refuelling progress. With balking on, drivers who see a long line drive past. The scene sits in a Sri Lankan landscape with coconut palms, paddy fields and hill country. The 3D view needs WebGL and an internet connection for three.js. Without them the page shows a 2D view of the same engine, and the animation never changes the results.</p>
+        <h4>Consistency with the notebook</h4>
+        <p>(1) A fixed three-vehicle example must give waits of exactly [0, 2, 3] min with one pump and [0, 0, 1] min with two, with means within 10<sup>−9</sup> min of 5/3 and 1/3. (2) 30 browser runs of the busy-day case (24 veh/h, 4 min, 2 pumps; warm-up 2,000 + measurement 20,000 min) must match the notebook's 7.222 min within 1.0 min. The browser uses its own random generator, so this is a statistical match.</p>
+        <h4>Limitations</h4>
+        <p>All inputs are assumed, not measured. Arrivals have a constant rate, fuel never runs out and pumps are identical. A short live run is noisy, so use the notebook for estimates with confidence intervals.</p>
+      </div>
+    </section>
   </div>
 </main>
-<footer>Client-side only: no server. The 3D view loads three.js from a CDN (it falls back to the 2D view offline). Vehicles: <a href="https://kenney.nl/assets/car-kit">Kenney Car Kit</a>, CC0. Assumed illustrative inputs; see the About panel for limitations.</footer>
+
+<footer>
+  <p>Runs entirely in your browser; the 3D view loads three.js from a CDN and falls back to 2D offline. Vehicles: <a href="https://kenney.nl/assets/car-kit">Kenney Car Kit</a> (CC0); tuk-tuks, station and landscape are modelled in code.</p>
+  <p>The CEYPETCO sign is shown for illustrative context only. This project is independent and not affiliated with, endorsed by or sponsored by Ceylon Petroleum Corporation; the name and logo belong to their owner.</p>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"><svg class="ico"><use href="#i-check"/></svg><span id="toastTxt"></span></div>
+
+<div class="scrim" id="guide" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
+    <div class="dialog-body">
+      <div class="dialog-step" id="guideStep">Step 1 of 3</div>
+      <h3 id="guideTitle"></h3>
+      <p id="guideText"></p>
+    </div>
+    <div class="dialog-foot">
+      <div class="pips" id="guidePips" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div style="display:flex; gap:8px">
+        <button class="btn ghost" id="guideSkip" type="button">Skip</button>
+        <button class="btn primary" id="guideNext" type="button">Next</button>
+      </div>
+    </div>
+  </div>
+</div>
 
 <script>
 "use strict";
@@ -293,71 +606,162 @@ const NOTEBOOK = {"10|4": {"1": [7.683, 7.371, 7.996, 1.274], "2": [0.495, 0.471
 const $ = id => document.getElementById(id);
 const ui = { lam: $("lam"), svc: $("svc"), pumps: $("pumps"), balk: $("balk"), speed: $("speed"), seed: $("seed") };
 let engine = null, running = false, rafId = null, lastWall = null, simTarget = 0, runParams = null;
-const sprites = new Map();     // vehicle id -> {x, y, state}
+const sprites = new Map();     // vehicle id -> {x, y, state} (2D fallback view)
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const TARGET = 60;             // minutes: the one-hour question
+const icon = (id, cls = "ico") => `<svg class="${cls}" aria-hidden="true"><use href="#i-${id}"/></svg>`;
+
+const PRESETS = {
+  starter: { lam: 24, s: 4, c: 2, K: "off", name: "Busy day" },
+  peak:    { lam: 29.5, s: 4, c: 2, K: "off", name: "Crisis peak" },
+  third:   { lam: 29.5, s: 4, c: 3, K: "off", name: "Add a 3rd pump" },
+  qr:      { lam: 29.5, s: 3, c: 2, K: "off", name: "QR fuel pass" },
+  balk:    { lam: 29.5, s: 4, c: 2, K: "5", name: "Drivers give up" },
+};
 
 function params() {
   return { lam: +ui.lam.value, s: +ui.svc.value, c: +ui.pumps.value,
            K: ui.balk.value === "off" ? null : +ui.balk.value, seed: Math.max(0, Math.floor(+ui.seed.value || 0)) };
 }
 function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+const fmtMin = x => (x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2));
+function fmtWait(m) { return m >= 90 ? `${(m / 60).toFixed(1)} h` : `${fmtMin(m)} min`; }
 
+// ---------------- Toast ----------------
+let toastTimer = null;
+function toast(msg) {
+  $("toastTxt").textContent = msg; $("toast").classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").classList.remove("show"), 3200);
+}
+
+// ---------------- Segmented controls (pumps, balking, speed) ----------------
+function syncSegments() {
+  document.querySelectorAll(".seg").forEach(seg => {
+    const val = $(seg.dataset.target).value;
+    seg.querySelectorAll("button").forEach(b => {
+      const on = b.dataset.v === val;
+      b.setAttribute("aria-checked", String(on)); b.tabIndex = on ? 0 : -1;
+    });
+  });
+}
+document.querySelectorAll(".seg").forEach(seg => {
+  const buttons = [...seg.querySelectorAll("button")];
+  buttons.forEach((b, i) => {
+    b.addEventListener("click", () => { setValue(seg.dataset.target, b.dataset.v); });
+    b.addEventListener("keydown", e => {          // arrow keys move between options (radio-group pattern)
+      const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+      if (!d) return;
+      e.preventDefault();
+      const nb = buttons[(i + d + buttons.length) % buttons.length];
+      nb.focus(); setValue(seg.dataset.target, nb.dataset.v);
+    });
+  });
+});
+function setValue(key, v) {
+  if (ui[key].value === String(v)) return;
+  ui[key].value = v; syncSegments();
+  if (key === "speed") { updateLabels(); return; }   // speed never restarts the run
+  onSettingsChanged();
+}
+
+// ---------------- Labels, workload meter and verdict ----------------
 function updateLabels() {
   const p = params();
-  $("lamV").textContent = `${p.lam} veh/h`;
+  $("lamV").textContent = `${p.lam} cars/h`;
   $("svcV").textContent = `${p.s} min`;
-  $("pumpsV").textContent = p.c;
+  $("pumpsV").textContent = `${p.c} pump${p.c > 1 ? "s" : ""}`;
   $("speedV").textContent = `${ui.speed.value} min/s`;
   const rho = p.lam * p.s / (60 * p.c);
+  $("rhoV").textContent = `${Math.round(rho * 100)}%`;
+  $("rhoBar").style.width = `${Math.min(100, rho / 1.2 * 100)}%`;
   const st = $("status");
-  if (rho < 1) { st.className = "status ok"; st.textContent = `ρ = ${rho.toFixed(3)} · stable`; }
-  else {
-    st.className = "status bad";
-    st.textContent = `ρ = ${rho.toFixed(3)} · ${rho === 1 ? "critical" : "overloaded"}: no steady state` +
-                     (p.K === null ? ", the line grows without limit" : " (balking keeps the line finite)");
-  }
-  const t = erlangC(p.lam, p.s, p.c);
-  $("sTarget").textContent = t ? `${t.wq.toFixed(2)} min` : "none";
-  $("sTargetS").textContent = t ? `steady-state Wq, P(wait) = ${t.pw.toFixed(3)}` : "ρ ≥ 1: no steady state";
-  if (p.K !== null) $("sTargetS").textContent += " · ignores balking";
+  if (rho < 0.85) { st.className = "badge ok"; st.innerHTML = icon("check") + "Comfortable"; $("rhoMsg").textContent = "Pumps have spare capacity, so lines clear quickly."; }
+  else if (rho < 1) { st.className = "badge amber"; st.innerHTML = icon("alert") + "Near capacity"; $("rhoMsg").textContent = `Pumps are busy ${Math.round(rho * 100)}% of the time; random bursts build long lines.`; }
+  else { st.className = "badge warn"; st.innerHTML = icon("x") + "Overloaded";
+         $("rhoMsg").textContent = p.K === null ? "More cars arrive than the pumps can serve: the line grows without limit." : "More cars arrive than the pumps can serve; only drivers giving up keeps the line finite."; }
+  updateVerdict(p);
+  document.querySelectorAll(".preset").forEach(b => {
+    const q = PRESETS[b.dataset.preset];
+    b.setAttribute("aria-pressed", String(q.lam === p.lam && q.s === p.s && q.c === p.c && q.K === ui.balk.value));
+  });
   drawChart();
 }
 
-function setControlsDisabled(disabled) {
-  for (const k of ["lam", "svc", "pumps", "balk", "seed"]) ui[k].disabled = disabled;
-  $("frozen").textContent = disabled ? "Parameters are frozen for this run. Press Reset to change them." : "";
+function updateVerdict(p) {
+  const t = erlangC(p.lam, p.s, p.c), v = $("verdict");
+  let cls, ico, title, text;
+  if (!t) { cls = "bad"; ico = "x"; title = "No long-run answer: the line keeps growing";
+            text = `${p.c} pump${p.c > 1 ? "s" : ""} can serve at most ${(p.c * 60 / p.s).toFixed(0)} cars/h, but ${p.lam} arrive.`; }
+  else if (t.wq < TARGET) { cls = "ok"; ico = "check"; title = "Meets the 1-hour target";
+            text = `${Math.round(t.pw * 100)}% of drivers wait at all; the average driver waits ${fmtWait(t.wq)}.`; }
+  else { cls = "bad"; ico = "alert"; title = "Misses the 1-hour target";
+         text = `The average driver waits ${fmtWait(t.wq)}, and ${Math.round(t.pw * 100)}% of drivers have to queue.`; }
+  if (p.K !== null) text += " (The formula ignores balking.)";
+  v.className = `card verdict ${cls}`;
+  $("verdictIco").innerHTML = `<use href="#i-${ico}"/>`;
+  $("verdictTitle").textContent = title; $("verdictText").textContent = text;
+  $("sTarget").textContent = t ? fmtWait(t.wq) : "∞";
+  $("sTargetS").textContent = t ? "long-run average wait (Erlang-C)" : "no steady state";
+  // Recommendation across 1-4 pumps.
+  let best = null;
+  const chips = [1, 2, 3, 4].map(c => {
+    const r = erlangC(p.lam, p.s, c), good = r && r.wq < TARGET;
+    if (good && best === null) best = c;
+    return `<span class="pumpchip ${good ? "good" : "bad"}">${icon(good ? "check" : "x")}${c} pump${c > 1 ? "s" : ""}: ${r ? fmtWait(r.wq) : "grows forever"}</span>`;
+  }).join("");
+  $("rec").innerHTML = `<b>${best ? `Smallest number of pumps that meets the target: ${best}.` : "Even 4 pumps are not enough at these settings."}</b>${chips}`;
 }
 
+function onSettingsChanged() {
+  updateLabels();
+  if (engine) {
+    const wasRunning = running;
+    reset(true);
+    if (wasRunning) start();
+    toast(wasRunning ? "Settings changed, so the simulation restarted" : "Settings changed: press Start to run");
+  } else { updateStats(); drawScene(); }
+}
+
+function applyPreset(key) {
+  const q = PRESETS[key];
+  ui.lam.value = q.lam; ui.svc.value = q.s; ui.pumps.value = q.c; ui.balk.value = q.K;
+  syncSegments(); updateLabels();
+  reset(true); start();
+  toast(`Scenario loaded: ${q.name}`);
+}
+
+// ---------------- Run control ----------------
 function newEngine() {
   runParams = params();
   engine = new QueueEngine(poissonInputs(runParams.lam, runParams.s, runParams.seed, Infinity), runParams.c, runParams.K);
   simTarget = 0; sprites.clear();
 }
-
+function setPlayUI() {
+  $("startIco").innerHTML = `<use href="#i-${running ? "pause" : "play"}"/>`;
+  $("startTxt").textContent = running ? "Pause" : engine ? "Resume" : "Start simulation";
+  $("start").setAttribute("aria-pressed", String(running));
+  $("liveDot").classList.toggle("on", running);
+  $("liveTxt").textContent = running ? "running" : engine ? "paused" : "ready";
+  $("emptyOverlay").hidden = !!engine;
+}
 function start() {
   if (!engine) newEngine();
-  running = true; lastWall = null; setControlsDisabled(true);
-  $("start").disabled = true; $("pause").disabled = false;
+  running = true; lastWall = null; setPlayUI();
   if (!rafId) rafId = requestAnimationFrame(frame);
 }
-function pause() {
-  running = false; $("start").disabled = false; $("pause").disabled = true;
-  $("start").textContent = "Resume";
-}
-function reset() {
+function pause() { running = false; setPlayUI(); }
+function toggle() { running ? pause() : start(); }
+function reset(silent) {
   running = false; if (rafId) cancelAnimationFrame(rafId); rafId = null;
-  engine = null; sprites.clear(); simTarget = 0; setControlsDisabled(false);
-  $("start").disabled = false; $("pause").disabled = true; $("start").textContent = "Start";
-  updateStats(); drawScene();
+  engine = null; sprites.clear(); simTarget = 0; setPlayUI();
+  updateStats(); drawScene(); drawChart();
+  if (silent !== true) toast("Simulation reset");
 }
 
 function frame(wall) {
   rafId = null;
   if (running && engine) {
-    if (lastWall !== null) {
-      const dt = Math.min(0.1, (wall - lastWall) / 1000);
-      simTarget += dt * (+ui.speed.value);
-    }
+    if (lastWall !== null) simTarget += Math.min(0.1, (wall - lastWall) / 1000) * (+ui.speed.value);
     lastWall = wall;
     engine.advanceTo(simTarget, 20000);      // cap work per frame for long backlogs
   }
@@ -365,29 +769,35 @@ function frame(wall) {
   if (running) rafId = requestAnimationFrame(frame);
 }
 
-function fmtMin(x) { return x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2); }
+let lastChartDraw = 0;
 function updateStats() {
   const c = engine ? engine.c : +ui.pumps.value;
+  const dots = $("pumpDots");
+  if (dots.children.length !== c) dots.innerHTML = "<span></span>".repeat(c);
+  [...dots.children].forEach((d, p) => d.classList.toggle("busy", !!(engine && engine.pumpVeh[p])));
   if (!engine) {
-    $("sTime").textContent = "0.0 h"; $("sTimeMin").textContent = "0 min"; $("sWait").textContent = "0";
-    $("sBusy").textContent = `0 / ${c}`; $("sUtil").textContent = "utilisation so far —";
-    $("sMeanW").textContent = "—"; $("sMeanN").textContent = "n = 0 started"; $("sMeanQ").textContent = "—";
-    $("sBalk").textContent = "0"; $("sBalkS").textContent = ui.balk.value === "off" ? "balking off" : `K = ${ui.balk.value}`;
+    $("hudTime").textContent = "0.0 h"; $("hudWait").textContent = "0";
+    $("sWait").textContent = "0"; $("sBusy").textContent = `0 / ${c}`; $("sUtil").textContent = "busy 0% of the time";
+    $("sMeanW").textContent = "—"; $("sMeanN").textContent = "target: under 60 min";
+    $("waitBar").firstElementChild.style.width = "0%"; $("waitBar").classList.remove("over");
+    $("sBalk").textContent = "0"; $("sBalkS").textContent = ui.balk.value === "off" ? "balking off" : `leave if ${ui.balk.value}+ waiting`;
     return;
   }
-  const t = engine.clock;
-  $("sTime").textContent = `${(t / 60).toFixed(1)} h`;
-  $("sTimeMin").textContent = `${t.toFixed(0)} min`;
+  const t = engine.clock, meanW = engine.started ? engine.waitSum / engine.started : null;
+  $("hudTime").textContent = `${(t / 60).toFixed(1)} h`;
+  $("hudWait").textContent = engine.waiting.length;
   $("sWait").textContent = engine.waiting.length;
   $("sBusy").textContent = `${engine.busyCount()} / ${c}`;
-  $("sUtil").textContent = t > 0 ? `utilisation so far ${(engine.busyArea / (t * c)).toFixed(3)}` : "utilisation so far —";
-  $("sMeanW").textContent = engine.started ? `${fmtMin(engine.waitSum / engine.started)} min` : "—";
-  $("sMeanN").textContent = `n = ${engine.started} started (finite run)`;
-  $("sMeanQ").textContent = t > 0 ? (engine.queueArea / t).toFixed(2) : "—";
+  $("sUtil").textContent = t > 0 ? `busy ${Math.round(100 * engine.busyArea / (t * c))}% of the time` : "busy 0% of the time";
+  $("sMeanW").innerHTML = meanW === null ? "—" : meanW >= 90 ? `${(meanW / 60).toFixed(1)}<small>h</small>` : `${fmtMin(meanW)}<small>min</small>`;
+  $("sMeanN").textContent = `${engine.started} drivers served · avg queue ${t > 0 ? (engine.queueArea / t).toFixed(1) : "0"}`;
+  $("waitBar").firstElementChild.style.width = `${Math.min(100, (meanW || 0) / TARGET * 100)}%`;
+  $("waitBar").classList.toggle("over", (meanW || 0) >= TARGET);
   $("sBalk").textContent = engine.balked;
   const offered = engine.vehicles.length;
-  $("sBalkS").textContent = engine.K === null ? "balking off" :
-      `K = ${engine.K} · ${offered ? (100 * engine.balked / offered).toFixed(1) : "0.0"}% of arrivals`;
+  $("sBalkS").textContent = engine.K === null ? "balking off" : `${offered ? (100 * engine.balked / offered).toFixed(1) : "0.0"}% of arrivals`;
+  const now = performance.now();
+  if (now - lastChartDraw > 500) { lastChartDraw = now; drawChart(); }   // keep the live marker fresh
 }
 
 // ---------------- Drawing ----------------
@@ -480,7 +890,7 @@ function drawChart() {
   ctx.strokeStyle = css("--warn"); ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.moveTo(L, Y(60)); ctx.lineTo(w - R, Y(60)); ctx.stroke();
   ctx.setLineDash([]); ctx.fillStyle = css("--warn"); ctx.fillText("60-min target", w - R - 78, Y(60) - 5);
   // Erlang-C line
-  ctx.strokeStyle = css("--accent"); ctx.fillStyle = css("--accent"); ctx.lineWidth = 2; ctx.beginPath();
+  ctx.strokeStyle = css("--primary"); ctx.fillStyle = css("--primary"); ctx.lineWidth = 2.5; ctx.beginPath();
   let started = false;
   for (let c = 1; c <= 4; c++) {
     const t = erlangC(p.lam, p.s, c);
@@ -503,14 +913,13 @@ function drawChart() {
     const m = engine.waitSum / engine.started; ctx.strokeStyle = css("--ok"); ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(X(engine.c) - 9, Y(m), 5, 0, 7); ctx.stroke();
   }
-  $("chartNote").textContent = (nb ? "Blue: Erlang-C. Amber: notebook mean with 95% CI (30 runs). " :
-      "Blue: Erlang-C at current λ and s (notebook points appear for λ = 10, 24 or 29.5 and s = 3 or 4). ") +
-      "Green ring: this live run's mean wait so far.";
+  $("chartNote").textContent = nb ? `Notebook results available for λ = ${p.lam}, s = ${p.s}.` :
+      "Notebook results appear for λ = 10, 24 or 29.5 and s = 3 or 4; the line shows Erlang-C for your settings.";
 }
 
 // ---------------- Reference checks ----------------
 function runChecks() {
-  const out = [];
+  const items = [];
   const fixture = [[0, 3], [1, 2], [2, 1]];
   const cases = [{ pumps: 1, waits: [0, 2, 3], mean: 5 / 3 }, { pumps: 2, waits: [0, 0, 1], mean: 1 / 3 }];
   let allPass = true;
@@ -521,7 +930,8 @@ function runChecks() {
     const pass = JSON.stringify(waits) === JSON.stringify(cs.waits) && Math.abs(m - cs.mean) <= 1e-9;
     allPass = allPass && pass;
     console.assert(pass, "Fixture replay mismatch", cs, waits, m);
-    out.push(`<div><span class="${pass ? "pass" : "fail"}">${pass ? "PASS" : "FAIL"}</span> fixture, ${cs.pumps} pump(s): waits [${waits.join(", ")}] min, mean ${m.toFixed(6)} (notebook ${cs.mean.toFixed(6)}, tol 1e-9)</div>`);
+    items.push({ pass, title: `${pass ? "PASS" : "FAIL"} · Fixed example, ${cs.pumps} pump${cs.pumps > 1 ? "s" : ""}`,
+                 text: `Waits [${waits.join(", ")}] min, mean ${m.toFixed(6)} (notebook ${cs.mean.toFixed(6)}, tolerance 1e-9).` });
   }
   // Statistical check against the notebook starter case.
   const R = 30, warm = 2000, meas = 20000, end = warm + meas, means = [];
@@ -539,33 +949,114 @@ function runChecks() {
   const pass2 = Math.abs(mean - nbMean) <= tol;
   allPass = allPass && pass2;
   console.assert(pass2, "Starter-case mismatch", mean, nbMean);
-  out.push(`<div><span class="${pass2 ? "pass" : "fail"}">${pass2 ? "PASS" : "FAIL"}</span> starter case (24 veh/h, 4 min, 2 pumps), 30 browser runs: ${mean.toFixed(3)} min [${(mean - half).toFixed(3)}, ${(mean + half).toFixed(3)}] vs notebook ${nbMean.toFixed(3)} min (|diff| ${Math.abs(mean - nbMean).toFixed(3)} ≤ ${tol}); Erlang-C ${erlangC(24, 4, 2).wq.toFixed(3)} min · ${(performance.now() - t0).toFixed(0)} ms</div>`);
-  out.unshift(`<div class="${allPass ? "pass" : "fail"}">${allPass ? "All reference checks passed." : "A reference check failed."}</div>`);
-  $("checks").innerHTML = out.join("");
+  items.push({ pass: pass2, title: `${pass2 ? "PASS" : "FAIL"} · Busy-day case, 30 browser runs`,
+               text: `${mean.toFixed(3)} min [95% CI ${(mean - half).toFixed(3)}, ${(mean + half).toFixed(3)}] vs notebook ${nbMean.toFixed(3)} min (difference ${Math.abs(mean - nbMean).toFixed(3)} ≤ ${tol}); Erlang-C ${erlangC(24, 4, 2).wq.toFixed(3)} min · ${(performance.now() - t0).toFixed(0)} ms.` });
+  $("checks").innerHTML =
+    `<div class="${allPass ? "summary-ok" : "summary-bad"}">${icon(allPass ? "shield" : "alert")}${allPass ? "All reference checks passed." : "A reference check failed."}</div>` +
+    `<div class="checks">${items.map(it => `<div class="check ${it.pass ? "pass" : "fail"}">${icon(it.pass ? "check" : "x")}<div><b>${it.title}</b><span>${it.text}</span></div></div>`).join("")}</div>`;
+  const badge = $("checksBadge");
+  badge.className = `badge ${allPass ? "ok" : "warn"}`; badge.textContent = allPass ? "3/3 pass" : "fail";
 }
 
+// ---------------- Tabs ----------------
+const tabs = [...document.querySelectorAll('[role="tab"]')];
+function selectTab(tab, focus) {
+  tabs.forEach(t => {
+    const on = t === tab;
+    t.setAttribute("aria-selected", String(on)); t.tabIndex = on ? 0 : -1;
+    $(t.getAttribute("aria-controls")).hidden = !on;
+  });
+  if (focus) tab.focus();
+  if (tab.id === "tab-chart") drawChart();
+}
+tabs.forEach((t, i) => {
+  t.addEventListener("click", () => selectTab(t));
+  t.addEventListener("keydown", e => {
+    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (d) { e.preventDefault(); selectTab(tabs[(i + d + tabs.length) % tabs.length], true); }
+  });
+});
+
+// ---------------- Guide (first visit, and from the Guide button) ----------------
+const GUIDE = [
+  ["Welcome to the fuel queue", "During Sri Lanka's 2022 fuel crisis, drivers queued for hours. This simulator asks how many pumps keep the average wait under one hour."],
+  ["Pick a scenario, then press Start", "Choose a quick scenario on the left, or set the arrival rate, time at the pump and number of pumps yourself. You can change any setting while it runs; the simulation restarts automatically."],
+  ["Read the verdict", "The live cards show what is happening right now. The verdict card gives the exact long-run answer from the Erlang-C formula, and the smallest number of pumps that meets the one-hour target."],
+];
+let guideStep = 0, guideReturn = null;
+function showGuide(step = 0) {
+  guideStep = step; guideReturn = document.activeElement;
+  const [title, text] = GUIDE[step];
+  $("guideStep").textContent = `Step ${step + 1} of ${GUIDE.length}`;
+  $("guideTitle").textContent = title; $("guideText").textContent = text;
+  [...$("guidePips").children].forEach((p, i) => p.classList.toggle("on", i === step));
+  $("guideNext").textContent = step === GUIDE.length - 1 ? "Let's go" : "Next";
+  $("guide").hidden = false; $("guideNext").focus();
+}
+function closeGuide() {
+  $("guide").hidden = true;
+  try { localStorage.setItem("fuelq-guide-seen", "1"); } catch (e) { /* storage may be blocked */ }
+  if (guideReturn && guideReturn.focus) guideReturn.focus();
+}
+$("guideNext").addEventListener("click", () => (guideStep < GUIDE.length - 1 ? showGuide(guideStep + 1) : closeGuide()));
+$("guideSkip").addEventListener("click", closeGuide);
+$("guide").addEventListener("click", e => { if (e.target === $("guide")) closeGuide(); });
+$("btnGuide").addEventListener("click", () => showGuide(0));
+
+// ---------------- Theme ----------------
+function currentTheme() {
+  const t = document.documentElement.dataset.theme;
+  return t || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+}
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t;
+  $("themeIco").innerHTML = `<use href="#i-${t === "dark" ? "sun" : "moon"}"/>`;
+  $("btnTheme").setAttribute("aria-label", t === "dark" ? "Switch to light theme" : "Switch to dark theme");
+  drawChart(); drawScene();
+}
+try { const saved = localStorage.getItem("fuelq-theme"); if (saved) document.documentElement.dataset.theme = saved; } catch (e) { /* ignore */ }
+$("btnTheme").addEventListener("click", () => {
+  const t = currentTheme() === "dark" ? "light" : "dark";
+  applyTheme(t);
+  try { localStorage.setItem("fuelq-theme", t); } catch (e) { /* ignore */ }
+});
+
 // ---------------- Wire up ----------------
-for (const k of ["lam", "svc", "pumps", "balk", "speed", "seed"]) ui[k].addEventListener("input", () => { updateLabels(); if (!engine) { updateStats(); drawScene(); } });
-$("start").addEventListener("click", start);
-$("pause").addEventListener("click", pause);
-$("reset").addEventListener("click", reset);
+ui.lam.addEventListener("input", () => { updateLabels(); });
+ui.svc.addEventListener("input", () => { updateLabels(); });
+ui.lam.addEventListener("change", onSettingsChanged);
+ui.svc.addEventListener("change", onSettingsChanged);
+ui.seed.addEventListener("change", onSettingsChanged);
+document.querySelectorAll(".preset").forEach(b => b.addEventListener("click", () => applyPreset(b.dataset.preset)));
+$("start").addEventListener("click", toggle);
+$("overlayStart").addEventListener("click", start);
+$("reset").addEventListener("click", () => reset());
 $("runChecks").addEventListener("click", runChecks);
+document.addEventListener("keydown", e => {
+  if (!$("guide").hidden) { if (e.key === "Escape") closeGuide(); return; }
+  const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName) && document.activeElement.type !== "range";
+  if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === " " && !/^(BUTTON|A)$/.test(document.activeElement.tagName)) { e.preventDefault(); toggle(); }
+  else if (e.key === "r" || e.key === "R") reset();
+});
 window.addEventListener("resize", () => { drawScene(); drawChart(); });
 if ("ResizeObserver" in window) {   // redraw when a canvas first gets a size or changes size
   new ResizeObserver(() => { drawScene(); drawChart(); }).observe(document.querySelector("main"));
 }
-$("pause").disabled = true;
 // Read-only view of the simulation for the 3D renderer (it never changes the engine).
 window.sim = {
   get engine() { return engine; }, get running() { return running; },
   pumps: () => (engine ? engine.c : +ui.pumps.value), reduceMotion, css,
 };
-updateLabels(); updateStats(); drawScene();
+syncSegments(); applyTheme(currentTheme()); updateLabels(); updateStats(); setPlayUI(); drawScene();
 setTimeout(runChecks, 50);
+let guideSeen = false;
+try { guideSeen = localStorage.getItem("fuelq-guide-seen") === "1"; } catch (e) { guideSeen = true; }
 if (location.hash === "#peak") {      // optional deep link: start the peak scenario straight away
-  ui.lam.value = 29.5; updateLabels(); start();
+  guideSeen = true; ui.lam.value = 29.5; updateLabels(); start();
   simTarget = 480;                    // jump 8 simulated hours ahead so the line has formed
 }
+if (!guideSeen) setTimeout(() => showGuide(0), 400);
 </script>
 
 <!-- ================= 3D view (three.js from CDN; falls back to the 2D canvas if unavailable) ================= -->
@@ -580,6 +1071,7 @@ if (location.hash === "#peak") {      // optional deep link: start the peak scen
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 const sim = window.sim;
 const host = document.getElementById("scene3d");
@@ -605,7 +1097,7 @@ host.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(42, 2, 0.5, 600);
-const HOME = { pos: new THREE.Vector3(-58, 42, 58), target: new THREE.Vector3(-14, 0, 6) };
+const HOME = { pos: new THREE.Vector3(-66, 30, 62), target: new THREE.Vector3(-8, 2, -2) };
 camera.position.copy(HOME.pos);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.copy(HOME.target);
@@ -631,20 +1123,20 @@ function skyTexture(top, bottom) {
   g.fillStyle = grad; g.fillRect(0, 0, 2, 256);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
-const SKY = { day: skyTexture("#6fa8dc", "#dceefb"), night: skyTexture("#070b1a", "#1d2a4a") };
+const SKY = { day: skyTexture("#4f97dd", "#e8f2fb"), night: skyTexture("#070b1a", "#1d2a4a") };
 scene.background = SKY.day;
-scene.fog = new THREE.Fog(0xcfe3f5, 140, 330);
+scene.fog = new THREE.Fog(0xd6e6f3, 170, 430);
 
 // ---------------- Materials and helpers ----------------
 const M = {
-  grass: new THREE.MeshStandardMaterial({ color: 0x7fae5a, roughness: 1 }),
+  grass: new THREE.MeshStandardMaterial({ color: 0x6aa84f, roughness: 1 }),
   asphalt: new THREE.MeshStandardMaterial({ color: 0x3b3f45, roughness: 0.95 }),
   concrete: new THREE.MeshStandardMaterial({ color: 0xc9c6bd, roughness: 0.9 }),
   white: new THREE.MeshStandardMaterial({ color: 0xf4f4f0, roughness: 0.6 }),
   paint: new THREE.MeshBasicMaterial({ color: 0xf2f2f2 }),
   yellow: new THREE.MeshBasicMaterial({ color: 0xf2c230 }),
-  brand: new THREE.MeshStandardMaterial({ color: 0x0f8b8d, roughness: 0.5 }),
-  brand2: new THREE.MeshStandardMaterial({ color: 0xf28c28, roughness: 0.5 }),
+  brand: new THREE.MeshStandardMaterial({ color: 0xc8102e, roughness: 0.45 }),      // red and white station livery
+  brand2: new THREE.MeshStandardMaterial({ color: 0xfafafa, roughness: 0.5 }),
   steel: new THREE.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 0.6, roughness: 0.35 }),
   dark: new THREE.MeshStandardMaterial({ color: 0x23272e, roughness: 0.6 }),
   glass: new THREE.MeshStandardMaterial({ color: 0x9fd3f0, roughness: 0.1, metalness: 0.2, emissive: 0x000000 }),
@@ -680,7 +1172,73 @@ kiosk.add(box(16.6, 0.8, 9.6, M.brand, 0, 5.3, 0));
 kiosk.add(box(10, 2.4, 0.2, M.glass, 0, 2.2, 4.55, false));
 kiosk.position.set(24, 0, -20); scene.add(kiosk);
 
-function tree(x, z, s = 1) {
+// ---------------- Sri Lankan landscape: paddy fields, coconut palms, hill country, a dagoba ----------------
+const rand = mulberry(7);                          // fixed seed so the landscape is the same every time
+function mulberry(a) { return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+function paddyTexture() {                          // bright rows of young rice
+  const c = document.createElement("canvas"); c.width = 64; c.height = 64; const g = c.getContext("2d");
+  for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? "#8fd14f" : "#a8e063"; g.fillRect(0, i * 8, 64, 8); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const paddyTex = paddyTexture();
+function paddy(x, z, w, d, rot = 0) {
+  const tex = paddyTex.clone(); tex.needsUpdate = true; tex.repeat.set(w / 6, d / 6);
+  const field = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 }));
+  field.rotation.x = -Math.PI / 2; field.rotation.z = rot; field.position.set(x, 0.05, z); field.receiveShadow = true; scene.add(field);
+  const bund = new THREE.MeshStandardMaterial({ color: 0x8a6a43, roughness: 1 });   // earth walls around the field
+  for (const [bw, bd, bx, bz] of [[w, 0.6, 0, d / 2], [w, 0.6, 0, -d / 2], [0.6, d, w / 2, 0], [0.6, d, -w / 2, 0]]) {
+    const b = box(bw, 0.5, bd, bund, 0, 0.25, 0, false, true);
+    b.position.set(x + bx * Math.cos(rot) + bz * Math.sin(rot), 0.25, z - bx * Math.sin(rot) + bz * Math.cos(rot));
+    b.rotation.y = rot; scene.add(b);
+  }
+}
+[[-95, -55, 48, 34, 0.05], [-40, -62, 50, 30, -0.04], [12, -66, 40, 28, 0.08], [70, -50, 44, 36, 0],
+ [-110, 62, 54, 30, 0.03], [-45, 66, 48, 26, 0], [60, 62, 52, 30, -0.05], [112, -10, 36, 30, 0.02]]
+  .forEach(([x, z, w, d, r]) => paddy(x, z, w, d, r));
+
+// Coconut palms: one merged trunk and one merged crown, drawn as instanced meshes (cheap even with 80 palms).
+function palmGeometries() {
+  const trunks = [], crowns = [];
+  let x = 0, y = 0;
+  for (let i = 0; i < 6; i++) {                    // gently curved trunk
+    const seg = new THREE.CylinderGeometry(0.28 - i * 0.02, 0.34 - i * 0.02, 1.6, 6);
+    seg.rotateZ(-0.06 * i); seg.translate(x, y + 0.8, 0); trunks.push(seg);
+    x += Math.sin(0.06 * i) * 1.6; y += Math.cos(0.06 * i) * 1.6;
+  }
+  for (let k = 0; k < 9; k++) {                    // drooping fronds
+    const f = new THREE.ConeGeometry(0.55, 4.2, 4, 1); f.scale(1, 1, 0.18);
+    f.translate(0, 2.1, 0); f.rotateZ(Math.PI / 2 + 0.55); f.rotateY((k / 9) * Math.PI * 2);
+    f.translate(x, y + 0.2, 0); crowns.push(f);
+  }
+  const nut = new THREE.SphereGeometry(0.42, 6, 5); nut.translate(x + 0.3, y - 0.3, 0.2); crowns.push(nut);
+  return [mergeGeometries(trunks), mergeGeometries(crowns.map(g => g.toNonIndexed()))];
+}
+const [palmTrunkGeo, palmCrownGeo] = palmGeometries();
+const palmSpots = [];
+for (let x = -150; x <= 150; x += 11) {            // rows along both sides of the road
+  if (Math.abs(x - 10) < 22) continue;              // keep the exit clear
+  if (x < -95 || x > 70) palmSpots.push([x + rand() * 4, ROAD_Z + 12 + rand() * 4]);   // camera side: only at the edges
+  palmSpots.push([x + rand() * 4, ROAD_Z - 10 - rand() * 3]);
+}
+for (let i = 0; i < 26; i++) palmSpots.push([-150 + rand() * 300, -40 - rand() * 50]);   // among the fields
+const palmCount = palmSpots.filter(([x, z]) => !(x > -70 && x < 32 && z > -30 && z < ROAD_Z - 6)).length;
+const trunkMesh = new THREE.InstancedMesh(palmTrunkGeo, M.trunk, palmCount);
+const crownMesh = new THREE.InstancedMesh(palmCrownGeo, new THREE.MeshStandardMaterial({ color: 0x3f9b3c, roughness: 0.8, flatShading: true }), palmCount);
+trunkMesh.castShadow = crownMesh.castShadow = true;
+{ const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(); let n = 0;
+  for (const [x, z] of palmSpots) {
+    if (x > -70 && x < 32 && z > -30 && z < ROAD_Z - 6) continue;   // never inside the forecourt
+    const s = 1.6 + rand() * 0.9;
+    q.setFromEuler(e.set(0, rand() * Math.PI * 2, 0));
+    m4.compose(new THREE.Vector3(x, 0, z), q, new THREE.Vector3(s, s, s));
+    trunkMesh.setMatrixAt(n, m4); crownMesh.setMatrixAt(n, m4); n++;
+  }
+}
+scene.add(trunkMesh, crownMesh);
+
+function bush(x, z, s) {                           // round tropical trees
   const g = new THREE.Group();
   const t = new THREE.Mesh(new THREE.CylinderGeometry(0.35 * s, 0.5 * s, 3 * s, 7), M.trunk);
   t.position.y = 1.5 * s; t.castShadow = true; g.add(t);
@@ -688,9 +1246,31 @@ function tree(x, z, s = 1) {
   l.position.y = 4.6 * s; l.castShadow = true; g.add(l);
   g.position.set(x, 0, z); scene.add(g);
 }
-[[-70, -24, 1.2], [-58, -30, 1], [-40, -28, 1.3], [40, -6, 1.1], [46, 12, 0.9], [-80, 12, 1.1],
- [-74, 0, 0.9], [10, -34, 1.2], [60, -30, 1.4], [-30, 44, 1], [20, 46, 1.3], [-60, 46, 1.2]]
-  .forEach(([x, z, s]) => tree(x, z, s));
+[[40, -10, 1.3], [48, 8, 1.1], [-84, 4, 1.2], [-80, -14, 1], [34, -32, 1.4]].forEach(([x, z, s]) => bush(x, z, s));
+
+// Hill country: layered low-poly mountains fading into the haze.
+const hillMats = [0x4f8f45, 0x5f9c58, 0x78a874, 0x93b8a0].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 1, flatShading: true }));
+for (let i = 0; i < 34; i++) {
+  const ang = -Math.PI * 0.95 + (i / 33) * Math.PI * 0.9 + (rand() - 0.5) * 0.08;   // a ring behind the station
+  const layer = i % 3, dist = 170 + layer * 45 + rand() * 25;
+  const h = 26 + rand() * 30 + layer * 14, r = 34 + rand() * 26;
+  const hill = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7, 2), hillMats[Math.min(3, layer + (rand() > 0.6 ? 1 : 0))]);
+  hill.position.set(Math.cos(ang) * dist, h / 2 - 2, Math.sin(ang) * dist * 0.75 - 40);
+  hill.rotation.y = rand() * Math.PI; hill.receiveShadow = true; scene.add(hill);
+}
+
+// A white dagoba (stupa) on a nearby hill.
+{
+  const g = new THREE.Group(), white = new THREE.MeshStandardMaterial({ color: 0xf7f5ef, roughness: 0.55 });
+  const mound = new THREE.Mesh(new THREE.ConeGeometry(30, 16, 9, 1), hillMats[0]); mound.position.y = 8; mound.receiveShadow = true; g.add(mound);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 8, 2.2, 24), white); base.position.y = 17; g.add(base);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(6.2, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), white); dome.position.y = 18; g.add(dome);
+  const box1 = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.8, 2.6), white); box1.position.y = 24.9; g.add(box1);
+  const spire = new THREE.Mesh(new THREE.ConeGeometry(1.1, 7, 12), new THREE.MeshStandardMaterial({ color: 0xd9b45a, metalness: 0.5, roughness: 0.35 }));
+  spire.position.y = 29.3; g.add(spire);
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  g.position.set(30, 0, -118); scene.add(g);
+}
 
 // ---------------- Price board sign with live statistics ----------------
 const signCanvas = document.createElement("canvas"); signCanvas.width = 512; signCanvas.height = 640;
@@ -700,14 +1280,33 @@ sign.add(box(0.8, 9, 0.8, M.steel, 0, 4.5, 0));
 const board = new THREE.Mesh(new THREE.BoxGeometry(6.4, 8, 0.5),
   [M.dark, M.dark, M.dark, M.dark, new THREE.MeshBasicMaterial({ map: signTex }), M.dark]);
 board.position.y = 12; board.castShadow = true; sign.add(board);
-sign.position.set(-70, 0, ROAD_Z - 9); sign.rotation.y = 0.6; scene.add(sign);
+sign.position.set(20, 0, -10); sign.rotation.y = -0.65; scene.add(sign);
+
+// CEYPETCO pylon at the entrance (user-supplied logo image; illustrative only, not affiliated).
+if (window.SIGN_IMAGES) {
+  const loadTex = url => { const t = new THREE.TextureLoader().load(url); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+  const pylon = new THREE.Group();
+  pylon.add(box(0.6, 16, 0.6, M.steel, 0, 8, 0));
+  const discTex = loadTex(window.SIGN_IMAGES.disc), boardTex = loadTex(window.SIGN_IMAGES.board);
+  const discMat = new THREE.MeshStandardMaterial({ map: discTex, transparent: true, roughness: 0.5 });
+  for (const side of [1, -1]) {                       // logo on both faces
+    const face = new THREE.Mesh(new THREE.CircleGeometry(3.6, 48), discMat);
+    face.position.set(0, 16.6, 0.36 * side); if (side < 0) face.rotation.y = Math.PI; pylon.add(face);
+  }
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(3.85, 3.85, 0.66, 48, 1, true), M.dark);
+  rim.rotation.x = Math.PI / 2; rim.position.y = 16.6; rim.castShadow = true; pylon.add(rim);
+  const boardMat = new THREE.MeshStandardMaterial({ map: boardTex, roughness: 0.5 });
+  const board2 = new THREE.Mesh(new THREE.BoxGeometry(7.4, 2.4, 0.6), [M.brand, M.brand, M.brand, M.brand, boardMat, boardMat]);
+  board2.position.y = 11.6; board2.castShadow = true; pylon.add(board2);
+  pylon.position.set(4, 0, ROAD_Z - 9); pylon.rotation.y = -0.35; scene.add(pylon);
+}
 function drawSign() {
   const g = signCanvas.getContext("2d"), e = sim.engine;
-  g.fillStyle = "#0f8b8d"; g.fillRect(0, 0, 512, 640);
-  g.fillStyle = "#f28c28"; g.fillRect(0, 0, 512, 120);
-  g.fillStyle = "#fff"; g.font = "bold 84px system-ui, sans-serif"; g.textAlign = "center";
-  g.fillText("FUEL", 256, 92);
-  g.fillStyle = "#06343a"; g.fillRect(30, 150, 452, 450);
+  g.fillStyle = "#1b2430"; g.fillRect(0, 0, 512, 640);
+  g.fillStyle = "#c8102e"; g.fillRect(0, 0, 512, 120);
+  g.fillStyle = "#fff"; g.font = "bold 64px Inter, system-ui, sans-serif"; g.textAlign = "center";
+  g.fillText("LIVE QUEUE", 256, 84);
+  g.fillStyle = "#0b1118"; g.fillRect(30, 150, 452, 450);
   g.textAlign = "left"; g.fillStyle = "#9fe7e0"; g.font = "36px system-ui, sans-serif";
   const rows = e ? [["Waiting", `${e.waiting.length}`], ["Pumps busy", `${e.busyCount()}/${e.c}`],
                     ["Mean wait", e.started ? `${(e.waitSum / e.started).toFixed(1)} min` : "—"],
@@ -771,6 +1370,31 @@ async function loadModels() {
     const wrap = new THREE.Group(); wrap.add(root); wrap.userData.name = name;
     templates.push(wrap);
   }
+  // Three-wheelers (tuk-tuks), modelled in code. Interleave them so roughly one vehicle in three is a tuk-tuk.
+  const tuks = [0x8b1e2d, 0x1f7a3a, 0x1d4f91, 0xd8a31a].map(makeTukTuk);
+  const mixed = [];
+  templates.forEach((t, i) => { mixed.push(t); if (i % 2 === 1 && tuks.length) mixed.push(tuks.shift()); });
+  templates.length = 0; templates.push(...mixed, ...tuks);
+}
+
+function makeTukTuk(color) {
+  const body = new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.1 });
+  const black = new THREE.MeshStandardMaterial({ color: 0x1a1d22, roughness: 0.7 });
+  const chrome = new THREE.MeshStandardMaterial({ color: 0xd9dde2, metalness: 0.8, roughness: 0.25 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x9fd3f0, roughness: 0.1, transparent: true, opacity: 0.7 });
+  const g = new THREE.Group(), add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
+  add(new THREE.BoxGeometry(1.5, 0.75, 2.5), body, 0, 0.75, -0.15);          // passenger tub
+  add(new THREE.BoxGeometry(1.1, 1.05, 0.7), body, 0, 1.05, 1.15);            // front cowl
+  add(new THREE.BoxGeometry(1.0, 0.65, 0.06), glass, 0, 1.85, 1.2).rotation.x = -0.25;   // windscreen
+  add(new THREE.BoxGeometry(1.62, 0.12, 2.6), black, 0, 2.45, -0.05);         // canvas roof
+  add(new THREE.BoxGeometry(1.62, 0.9, 0.08), black, 0, 2.0, -1.33);          // rear canopy
+  for (const x of [-0.72, 0.72]) add(new THREE.BoxGeometry(0.06, 1.2, 0.06), chrome, x, 1.8, 0.85);   // roof posts
+  add(new THREE.BoxGeometry(1.3, 0.12, 0.3), chrome, 0, 0.45, 1.55);          // bumper
+  add(new THREE.SphereGeometry(0.13, 10, 8), new THREE.MeshStandardMaterial({ color: 0xfff6d5, emissive: 0xfff0b0, emissiveIntensity: 0.6 }), 0, 1.35, 1.52);
+  const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.22, 14); wheelGeo.rotateZ(Math.PI / 2);
+  for (const [x, z] of [[0, 1.15], [-0.7, -0.95], [0.7, -0.95]]) { const w = add(wheelGeo, black, x, 0.32, z); w.name = "wheel"; }
+  const wrap = new THREE.Group(); g.scale.setScalar(1.25); wrap.add(g); wrap.userData.name = "tuk-tuk";
+  return wrap;
 }
 
 // ---------------- Vehicle sprites driven by the engine state ----------------
@@ -928,8 +1552,8 @@ let night = false;
 function applyNight(on) {
   night = on;
   scene.background = on ? SKY.night : SKY.day;
-  scene.fog.color.set(on ? 0x101828 : 0xcfe3f5);
-  hemi.intensity = on ? 0.18 : 1.0;
+  scene.fog.color.set(on ? 0x101828 : 0xd6e6f3);
+  hemi.intensity = on ? 0.38 : 1.0;
   sun.intensity = on ? 0.25 : 2.4;
   sun.color.set(on ? 0x8fa8ff : 0xfff1d6);
   canopyLights.forEach(l => { l.material.emissiveIntensity = on ? 3.5 : 0.6; });
