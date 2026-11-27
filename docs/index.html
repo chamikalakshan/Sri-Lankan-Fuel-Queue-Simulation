@@ -5,9 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fuel Queue Simulator</title>
 <meta name="description" content="Interactive fuel-station queue (M/M/c): how many pumps keep the mean wait under one hour?">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script>
+  // Load the Inter web font only when online, so opening the page offline logs no network errors.
+  if (navigator.onLine) {
+    const font = document.createElement("link");
+    font.rel = "stylesheet";
+    font.href = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap";
+    document.head.appendChild(font);
+  }
+</script>
 <style>
   /* ---------- Design tokens ---------- */
   :root {
@@ -134,7 +140,8 @@
   .chev { transition: transform .2s ease; }
 
   /* ---------- Playback + load meter ---------- */
-  .play { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+  .play { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 8px; }
+  .play .btn { padding: 0 10px; }
   .kbd { font-size: 0.75rem; color: var(--muted); margin-top: 8px; }
   kbd { font: 600 0.72rem Inter, system-ui, sans-serif; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; padding: 1px 6px; background: var(--surface-2); }
   .load { margin-top: 14px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); }
@@ -358,8 +365,9 @@
       <div class="section">
         <p class="eyebrow">Playback</p>
         <div class="play">
-          <button class="btn primary big" id="start" type="button"><svg class="ico" id="startIco"><use href="#i-play"/></svg><span id="startTxt">Start simulation</span></button>
-          <button class="btn big icon" id="reset" type="button" aria-label="Reset the simulation"><svg class="ico"><use href="#i-reset"/></svg></button>
+          <button class="btn primary big" id="start" type="button"><svg class="ico"><use href="#i-play"/></svg><span id="startTxt">Start</span></button>
+          <button class="btn big" id="pause" type="button" disabled><svg class="ico"><use href="#i-pause"/></svg>Pause</button>
+          <button class="btn big" id="reset" type="button"><svg class="ico"><use href="#i-reset"/></svg>Reset</button>
         </div>
         <div class="field">
           <div class="field-head"><span class="label" id="speedL">Animation speed</span><span class="pill num" id="speedV"></span></div>
@@ -430,7 +438,7 @@
       <div class="tabs" role="tablist" aria-label="Details">
         <button class="tab" role="tab" id="tab-chart" aria-controls="panel-chart" aria-selected="true"><svg class="ico"><use href="#i-chart"/></svg>Pumps vs wait</button>
         <button class="tab" role="tab" id="tab-checks" aria-controls="panel-checks" aria-selected="false" tabindex="-1"><svg class="ico"><use href="#i-shield"/></svg>Notebook checks <span class="badge ok" id="checksBadge" style="margin-left:2px">…</span></button>
-        <button class="tab" role="tab" id="tab-about" aria-controls="panel-about" aria-selected="false" tabindex="-1"><svg class="ico"><use href="#i-book"/></svg>How it works</button>
+        <button class="tab" role="tab" id="tab-about" aria-controls="panel-about" aria-selected="false" tabindex="-1"><svg class="ico"><use href="#i-book"/></svg>About / How to use</button>
       </div>
       <div class="tabpanel" role="tabpanel" id="panel-chart" aria-labelledby="tab-chart">
         <canvas id="chart" height="300" role="img" aria-label="Chart of average wait for 1 to 4 pumps, log scale, with the 60-minute target"></canvas>
@@ -599,6 +607,19 @@ function erlangC(lamH, sMin, c) {           // returns {wq (min), lq, pw} or nul
   const wqH = pw / (c * mu - lamH);
   return { wq: 60 * wqH, lq: lamH * wqH, pw };
 }
+// Exact M/M/c/(c+K) results when drivers balk at K waiting: the finite birth-death chain from
+// notebook Cell 11. Returns {wq (min, admitted drivers), lq, pw (admitted who wait), pBalk}.
+function balkingTargets(lamH, sMin, c, K) {
+  const a = lamH * sMin / 60, rho = a / c, top = c + K, w = [];
+  for (let n = 0; n <= top; n++) w.push(n <= c ? Math.pow(a, n) / factorial(n) : Math.pow(a, c) / factorial(c) * Math.pow(rho, n - c));
+  const total = w.reduce((x, y) => x + y, 0), p = w.map(x => x / total);
+  let lq = 0; for (let n = c + 1; n <= top; n++) lq += (n - c) * p[n];
+  let pw = 0; for (let n = c; n < top; n++) pw += p[n];
+  const admittedPerMin = lamH / 60 * (1 - p[top]);
+  return { wq: lq / admittedPerMin, lq, pw: pw / (1 - p[top]), pBalk: p[top] };
+}
+// Long-run answer for the current settings: Erlang-C without balking (null if unstable), exact finite chain with it.
+function longRun(lamH, sMin, c, K) { return K === null ? erlangC(lamH, sMin, c) : balkingTargets(lamH, sMin, c, K); }
 // Notebook results (30 replications, 95% CI): key "lambda|s" -> pumps -> [Wq, low, high, Lq]
 const NOTEBOOK = {"10|4": {"1": [7.683, 7.371, 7.996, 1.274], "2": [0.495, 0.471, 0.52, 0.082], "3": [0.055, 0.05, 0.06, 0.009], "4": [0.006, 0.005, 0.007, 0.001]}, "24|4": {"2": [7.222, 6.845, 7.599, 2.888], "3": [0.801, 0.775, 0.827, 0.32], "4": [0.155, 0.148, 0.162, 0.062]}, "29.5|4": {"2": [109.136, 102.508, 115.765, 53.654], "3": [1.682, 1.607, 1.757, 0.829], "4": [0.324, 0.309, 0.339, 0.16]}, "10|3": {"1": [2.95, 2.844, 3.056, 0.489], "2": [0.197, 0.187, 0.208, 0.033], "3": [0.018, 0.016, 0.02, 0.003], "4": [0.001, 0.001, 0.002, 0.0]}, "24|3": {"2": [1.717, 1.668, 1.767, 0.687], "3": [0.241, 0.233, 0.249, 0.096], "4": [0.041, 0.039, 0.043, 0.016]}, "29.5|3": {"2": [3.64, 3.468, 3.811, 1.793], "3": [0.448, 0.431, 0.465, 0.221], "4": [0.084, 0.079, 0.088, 0.041]}};
 
@@ -687,29 +708,40 @@ function updateLabels() {
   drawChart();
 }
 
+const pct = x => (x < 0.01 && x > 0 ? "<1" : Math.round(x * 100));
 function updateVerdict(p) {
-  const t = erlangC(p.lam, p.s, p.c), v = $("verdict");
+  const t = longRun(p.lam, p.s, p.c, p.K), v = $("verdict");
   let cls, ico, title, text;
   if (!t) { cls = "bad"; ico = "x"; title = "No long-run answer: the line keeps growing";
             text = `${p.c} pump${p.c > 1 ? "s" : ""} can serve at most ${(p.c * 60 / p.s).toFixed(0)} cars/h, but ${p.lam} arrive.`; }
+  else if (p.K !== null) {              // balking: short waits can hide many drivers leaving
+    const lost = `${pct(t.pBalk)}% of arriving drivers see ${p.K === 0 ? "every pump busy" : `${p.K}+ waiting`} and leave`;
+    if (t.wq >= TARGET) { cls = "bad"; ico = "alert"; title = "Misses the 1-hour target"; }
+    else if (t.pBalk >= 0.05) { cls = "amber"; ico = "alert"; title = `Meets the target, but ${pct(t.pBalk)}% of drivers give up`; }
+    else { cls = "ok"; ico = "check"; title = "Meets the 1-hour target"; }
+    text = `${lost}; those who join wait ${fmtWait(t.wq)} on average.`;
+  }
   else if (t.wq < TARGET) { cls = "ok"; ico = "check"; title = "Meets the 1-hour target";
-            text = `${Math.round(t.pw * 100)}% of drivers wait at all; the average driver waits ${fmtWait(t.wq)}.`; }
+            text = `${pct(t.pw)}% of drivers wait at all; the average driver waits ${fmtWait(t.wq)}.`; }
   else { cls = "bad"; ico = "alert"; title = "Misses the 1-hour target";
-         text = `The average driver waits ${fmtWait(t.wq)}, and ${Math.round(t.pw * 100)}% of drivers have to queue.`; }
-  if (p.K !== null) text += " (The formula ignores balking.)";
+         text = `The average driver waits ${fmtWait(t.wq)}, and ${pct(t.pw)}% of drivers have to queue.`; }
   v.className = `card verdict ${cls}`;
   $("verdictIco").innerHTML = `<use href="#i-${ico}"/>`;
   $("verdictTitle").textContent = title; $("verdictText").textContent = text;
   $("sTarget").textContent = t ? fmtWait(t.wq) : "∞";
-  $("sTargetS").textContent = t ? "long-run average wait (Erlang-C)" : "no steady state";
+  $("sTargetS").textContent = !t ? "no steady state" : p.K === null ? "long-run average wait (Erlang-C)"
+                              : "average wait of drivers who join (exact, with balking)";
   // Recommendation across 1-4 pumps.
   let best = null;
   const chips = [1, 2, 3, 4].map(c => {
-    const r = erlangC(p.lam, p.s, c), good = r && r.wq < TARGET;
+    // With balking, a short wait only counts if few drivers are turned away (under 5%).
+    const r = longRun(p.lam, p.s, c, p.K), good = r && r.wq < TARGET && (p.K === null || r.pBalk < 0.05);
     if (good && best === null) best = c;
-    return `<span class="pumpchip ${good ? "good" : "bad"}">${icon(good ? "check" : "x")}${c} pump${c > 1 ? "s" : ""}: ${r ? fmtWait(r.wq) : "grows forever"}</span>`;
+    const extra = r && p.K !== null ? `, ${pct(r.pBalk)}% leave` : "";
+    return `<span class="pumpchip ${good ? "good" : "bad"}">${icon(good ? "check" : "x")}${c} pump${c > 1 ? "s" : ""}: ${r ? fmtWait(r.wq) + extra : "grows forever"}</span>`;
   }).join("");
-  $("rec").innerHTML = `<b>${best ? `Smallest number of pumps that meets the target: ${best}.` : "Even 4 pumps are not enough at these settings."}</b>${chips}`;
+  const rule = p.K === null ? "meets the target" : "meets the target and turns away under 5% of drivers";
+  $("rec").innerHTML = `<b>${best ? `Smallest number of pumps that ${rule}: ${best}.` : "Even 4 pumps are not enough at these settings."}</b>${chips}`;
 }
 
 function onSettingsChanged() {
@@ -737,9 +769,8 @@ function newEngine() {
   simTarget = 0; sprites.clear();
 }
 function setPlayUI() {
-  $("startIco").innerHTML = `<use href="#i-${running ? "pause" : "play"}"/>`;
-  $("startTxt").textContent = running ? "Pause" : engine ? "Resume" : "Start simulation";
-  $("start").setAttribute("aria-pressed", String(running));
+  $("startTxt").textContent = engine && !running ? "Resume" : "Start";
+  $("start").disabled = running; $("pause").disabled = !running;
   $("liveDot").classList.toggle("on", running);
   $("liveTxt").textContent = running ? "running" : engine ? "paused" : "ready";
   $("emptyOverlay").hidden = !!engine;
@@ -873,7 +904,7 @@ function drawScene() {
 function drawChart() {
   const cv = $("chart"); const { ctx, w, h } = fitCanvas(cv);
   ctx.clearRect(0, 0, w, h);
-  const p = params(); const key = `${p.lam}|${p.s}`; const nb = NOTEBOOK[key];
+  const p = params(); const key = `${p.lam}|${p.s}`; const nb = p.K === null ? NOTEBOOK[key] : null;   // notebook grid has no balking
   const L = 64, R = 12, T = 12, B = 36, yMin = 0.01, yMax = 1000;
   const X = c => L + (c - 0.5) / 4 * (w - L - R);
   const Y = v => T + (Math.log10(yMax) - Math.log10(Math.max(yMin, Math.min(yMax, v)))) /
@@ -893,12 +924,12 @@ function drawChart() {
   ctx.strokeStyle = css("--primary"); ctx.fillStyle = css("--primary"); ctx.lineWidth = 2.5; ctx.beginPath();
   let started = false;
   for (let c = 1; c <= 4; c++) {
-    const t = erlangC(p.lam, p.s, c);
+    const t = longRun(p.lam, p.s, c, p.K);
     if (!t) { ctx.save(); ctx.fillStyle = css("--muted"); ctx.fillText("unstable", X(c) - 22, h - B - 6); ctx.restore(); started = false; continue; }
     if (!started) { ctx.moveTo(X(c), Y(t.wq)); started = true; } else ctx.lineTo(X(c), Y(t.wq));
   }
   ctx.stroke();
-  for (let c = 1; c <= 4; c++) { const t = erlangC(p.lam, p.s, c); if (t) { ctx.beginPath(); ctx.arc(X(c), Y(t.wq), 3.5, 0, 7); ctx.fill(); } }
+  for (let c = 1; c <= 4; c++) { const t = longRun(p.lam, p.s, c, p.K); if (t) { ctx.beginPath(); ctx.arc(X(c), Y(t.wq), 3.5, 0, 7); ctx.fill(); } }
   // notebook CIs
   if (nb) {
     ctx.strokeStyle = css("--amber"); ctx.fillStyle = css("--amber"); ctx.lineWidth = 2;
@@ -913,7 +944,7 @@ function drawChart() {
     const m = engine.waitSum / engine.started; ctx.strokeStyle = css("--ok"); ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(X(engine.c) - 9, Y(m), 5, 0, 7); ctx.stroke();
   }
-  $("chartNote").textContent = nb ? `Notebook results available for λ = ${p.lam}, s = ${p.s}.` :
+  $("chartNote").textContent = p.K !== null ? `With balking at ${p.K}+ waiting, the line shows the exact average wait of drivers who join (M/M/c with a finite line).` : nb ? `Notebook results available for λ = ${p.lam}, s = ${p.s}.` :
       "Notebook results appear for λ = 10, 24 or 29.5 and s = 3 or 4; the line shows Erlang-C for your settings.";
 }
 
@@ -951,11 +982,19 @@ function runChecks() {
   console.assert(pass2, "Starter-case mismatch", mean, nbMean);
   items.push({ pass: pass2, title: `${pass2 ? "PASS" : "FAIL"} · Busy-day case, 30 browser runs`,
                text: `${mean.toFixed(3)} min [95% CI ${(mean - half).toFixed(3)}, ${(mean + half).toFixed(3)}] vs notebook ${nbMean.toFixed(3)} min (difference ${Math.abs(mean - nbMean).toFixed(3)} ≤ ${tol}); Erlang-C ${erlangC(24, 4, 2).wq.toFixed(3)} min · ${(performance.now() - t0).toFixed(0)} ms.` });
+  // Check 3: the browser's balking formula reproduces the notebook's exact M/M/c/(c+K) values (Cell 11, K = 5).
+  const nbBalk = [[29.5, 4, 1, 0.4959, 16.284], [29.5, 4, 2, 0.1261, 4.504], [29.5, 3, 2, 0.0399, 2.053]];
+  const worst = Math.max(...nbBalk.map(([l, s, c, pb, wq]) => { const r = balkingTargets(l, s, c, 5); return Math.max(Math.abs(r.pBalk - pb) / 1e-4, Math.abs(r.wq - wq) / 1e-3); }));
+  const pass3 = worst <= 1;      // within the notebook's printed rounding (0.0001 for P(balk), 0.001 min for Wq)
+  allPass = allPass && pass3;
+  console.assert(pass3, "Balking formula mismatch");
+  items.push({ pass: pass3, title: `${pass3 ? "PASS" : "FAIL"} · Balking formula (K = 5) vs notebook`,
+               text: nbBalk.map(([l, s, c, pb, wq]) => { const r = balkingTargets(l, s, c, 5); return `c=${c}, s=${s}: P(leave) ${r.pBalk.toFixed(4)} (nb ${pb}), wait ${r.wq.toFixed(3)} (nb ${wq})`; }).join(" · ") + "; tolerance = notebook rounding." });
   $("checks").innerHTML =
     `<div class="${allPass ? "summary-ok" : "summary-bad"}">${icon(allPass ? "shield" : "alert")}${allPass ? "All reference checks passed." : "A reference check failed."}</div>` +
     `<div class="checks">${items.map(it => `<div class="check ${it.pass ? "pass" : "fail"}">${icon(it.pass ? "check" : "x")}<div><b>${it.title}</b><span>${it.text}</span></div></div>`).join("")}</div>`;
   const badge = $("checksBadge");
-  badge.className = `badge ${allPass ? "ok" : "warn"}`; badge.textContent = allPass ? "3/3 pass" : "fail";
+  badge.className = `badge ${allPass ? "ok" : "warn"}`; badge.textContent = `${items.filter(i => i.pass).length}/${items.length} pass`;
 }
 
 // ---------------- Tabs ----------------
@@ -1028,7 +1067,8 @@ ui.lam.addEventListener("change", onSettingsChanged);
 ui.svc.addEventListener("change", onSettingsChanged);
 ui.seed.addEventListener("change", onSettingsChanged);
 document.querySelectorAll(".preset").forEach(b => b.addEventListener("click", () => applyPreset(b.dataset.preset)));
-$("start").addEventListener("click", toggle);
+$("start").addEventListener("click", start);
+$("pause").addEventListener("click", pause);
 $("overlayStart").addEventListener("click", start);
 $("reset").addEventListener("click", () => reset());
 $("runChecks").addEventListener("click", runChecks);
@@ -1068,10 +1108,16 @@ if (!guideSeen) setTimeout(() => showGuide(0), 400);
 } }
 </script>
 <script type="module">
-import * as THREE from "three";
-import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+// three.js comes from a CDN. Load it only when online and catch failures, so an offline
+// double-click falls back to the 2D view without any console errors.
+let THREE = null, OrbitControls, GLTFLoader, mergeGeometries;
+if (navigator.onLine) {
+  try {
+    const mods = await Promise.all([import("three"), import("three/addons/controls/OrbitControls.js"),
+      import("three/addons/loaders/GLTFLoader.js"), import("three/addons/utils/BufferGeometryUtils.js")]);
+    [THREE, { OrbitControls }, { GLTFLoader }, { mergeGeometries }] = mods;
+  } catch (err) { console.info("three.js could not be loaded; using the 2D view.", err.message); }
+}
 
 const sim = window.sim;
 const host = document.getElementById("scene3d");
@@ -1081,9 +1127,9 @@ function webglAvailable() {
   try { const c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); }
   catch (e) { return false; }
 }
-if (!webglAvailable() || !window.CAR_MODELS) {
+if (!THREE || !webglAvailable() || !window.CAR_MODELS) {
   document.documentElement.dataset.view3d = "unavailable";
-  console.info("3D view unavailable (no WebGL or models.js); using the 2D view.");
+  if (THREE) console.info("3D view unavailable (no WebGL or models.js); using the 2D view.");
 } else {
 
 // ---------------- Renderer, scene, camera ----------------
