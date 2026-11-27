@@ -24,6 +24,7 @@
     --car: #6aa0ff; --car-wait: #f3a53c; --pump: #202a35; --pump-busy: #3a2f1a; --road: #1d252e;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body { margin: 0; background: var(--bg); color: var(--ink);
          font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   header { padding: 20px 16px 8px; max-width: 1180px; margin: 0 auto; }
@@ -52,6 +53,17 @@
   .right { display: grid; gap: 16px; min-width: 0; }
   canvas { width: 100%; display: block; border-radius: 8px; }
   #scene { height: 230px; } #chart { height: 260px; }
+  .scene-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .scene-head h2 { margin: 0; }
+  .view-tools { display: flex; gap: 6px; }
+  .view-tools button { padding: 4px 10px; font-size: 0.82rem; }
+  .view-tools button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  #scene3d { position: relative; height: 440px; margin-top: 10px; border-radius: 8px; overflow: hidden; background: #a9c8e8; }
+  #scene3d canvas { width: 100% !important; height: 100% !important; border-radius: 0; }
+  .tag3d { position: absolute; transform: translate(-50%, -100%); pointer-events: none; font: 600 12px system-ui, sans-serif;
+           color: #fff; background: rgba(20, 28, 38, 0.78); padding: 2px 7px; border-radius: 6px; white-space: nowrap; }
+  .tag3d.warn { background: rgba(192, 57, 43, 0.9); }
+  @media (max-width: 880px) { #scene3d { height: 340px; } }
   .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 12px; }
   .stat { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
   .stat .k { color: var(--muted); font-size: 0.78rem; }
@@ -95,7 +107,7 @@
     <p class="hint">Extension: a driver leaves if all pumps are busy and K or more are waiting.</p>
 
     <label for="speed">Speed <span class="val" id="speedV"></span></label>
-    <input id="speed" type="range" min="1" max="300" step="1" value="30">
+    <input id="speed" type="range" min="1" max="300" step="1" value="8">
     <p class="hint">Simulated minutes per real second (does not change the results).</p>
 
     <label for="seed">Seed</label>
@@ -112,6 +124,7 @@
     <details>
       <summary>About / How to use</summary>
       <p><b>Model.</b> Vehicles arrive at random (exponential gaps, mean 60/λ min) and join one line. The head of the line takes the lowest-numbered free pump. Pump occupancy is exponential with mean s minutes. The engine is a next-event simulation: the clock jumps from one arrival or completion to the next. At a shared time it releases finished pumps, then serves drivers already waiting, then adds new arrivals, exactly like the companion notebook.</p>
+      <p><b>3D view.</b> Cars arrive on the road, wait in a snaking line, drive to the first free pump (a green ring shows refuelling progress) and leave. With balking on, drivers who see a long line drive past. Drag to orbit, scroll to zoom, and use <b>Night</b>, <b>Reset view</b> or <b>2D view</b>. The 3D view needs WebGL and an internet connection for three.js; otherwise the page uses the 2D view. The animation reads the engine state only and never changes the results.</p>
       <p><b>How to use.</b> Set λ, s and c, then press <b>Start</b>. <b>Pause</b> freezes the run. <b>Reset</b> clears it. Parameters are frozen during a run, so change them after Reset.</p>
       <p><b>Try this.</b> Start with 24 veh/h, 4 min and 2 pumps: the live mean settles near the Erlang-C value of 7.1 min. Then reset, set λ = 29.5 and watch the line grow; the analytic chart jumps to 117 min. Add a third pump, or set s = 3 (the QR scenario), and the wait falls to a few minutes.</p>
       <p><b>Reading the outputs.</b> <i>Mean wait so far</i> averages (service start − arrival) over the vehicles that have started service, including the empty start, so it is a finite-run number, not a steady-state estimate. The chart shows the Erlang-C steady-state wait for 1–4 pumps at the current λ and s. Where λ and s match the notebook grid (λ = 10, 24, 29.5; s = 3, 4), it also shows the notebook's 30-run mean and 95% CI. The dashed red line is the 60-minute target. When ρ ≥ 1 there is no steady state, so the line grows without limit.</p>
@@ -122,7 +135,16 @@
 
   <div class="right">
     <section class="panel" aria-label="Live simulation">
-      <h2>Live station</h2>
+      <div class="scene-head">
+        <h2>Live station</h2>
+        <div class="view-tools" id="viewTools" hidden>
+          <button id="btnNight" type="button" aria-pressed="false">Night</button>
+          <button id="btnCam" type="button">Reset view</button>
+          <button id="btn2d" type="button" aria-pressed="false">2D view</button>
+        </div>
+      </div>
+      <div id="scene3d" hidden role="img" aria-label="3D fuel station: cars queue in a snaking line and drive to the pumps"></div>
+      <p class="hint" id="hint3d" hidden>Drag to orbit · scroll to zoom · right-drag to pan. Vehicles: Kenney Car Kit (CC0).</p>
       <canvas id="scene" height="230" role="img" aria-label="Animated queue: vehicles wait in a line and move to pumps"></canvas>
       <div class="stats">
         <div class="stat"><div class="k">Simulated time</div><div class="v" id="sTime">0.0 h</div><div class="s" id="sTimeMin">0 min</div></div>
@@ -149,7 +171,7 @@
     </div>
   </div>
 </main>
-<footer>Client-side only: no server, no external libraries. Assumed illustrative inputs; see the About panel for limitations.</footer>
+<footer>Client-side only: no server. The 3D view loads three.js from a CDN (it falls back to the 2D view offline). Vehicles: <a href="https://kenney.nl/assets/car-kit">Kenney Car Kit</a>, CC0. Assumed illustrative inputs; see the About panel for limitations.</footer>
 
 <script>
 "use strict";
@@ -383,6 +405,7 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
 }
 function drawScene() {
+  if (window.scene3dActive) return;          // the 3D view (below) draws the station instead
   const { ctx, w, h } = fitCanvas($("scene"));
   ctx.clearRect(0, 0, w, h);
   const c = engine ? engine.c : +ui.pumps.value;
@@ -532,12 +555,435 @@ if ("ResizeObserver" in window) {   // redraw when a canvas first gets a size or
   new ResizeObserver(() => { drawScene(); drawChart(); }).observe(document.querySelector("main"));
 }
 $("pause").disabled = true;
+// Read-only view of the simulation for the 3D renderer (it never changes the engine).
+window.sim = {
+  get engine() { return engine; }, get running() { return running; },
+  pumps: () => (engine ? engine.c : +ui.pumps.value), reduceMotion, css,
+};
 updateLabels(); updateStats(); drawScene();
 setTimeout(runChecks, 50);
 if (location.hash === "#peak") {      // optional deep link: start the peak scenario straight away
   ui.lam.value = 29.5; updateLabels(); start();
   simTarget = 480;                    // jump 8 simulated hours ahead so the line has formed
 }
+</script>
+
+<!-- ================= 3D view (three.js from CDN; falls back to the 2D canvas if unavailable) ================= -->
+<script src="models.js"></script>
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+
+const sim = window.sim;
+const host = document.getElementById("scene3d");
+const canvas2d = document.getElementById("scene");
+
+function webglAvailable() {
+  try { const c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); }
+  catch (e) { return false; }
+}
+if (!webglAvailable() || !window.CAR_MODELS) {
+  document.documentElement.dataset.view3d = "unavailable";
+  console.info("3D view unavailable (no WebGL or models.js); using the 2D view.");
+} else {
+
+// ---------------- Renderer, scene, camera ----------------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+host.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, 2, 0.5, 600);
+const HOME = { pos: new THREE.Vector3(-58, 42, 58), target: new THREE.Vector3(-14, 0, 6) };
+camera.position.copy(HOME.pos);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.copy(HOME.target);
+controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI * 0.47;
+controls.minDistance = 15; controls.maxDistance = 200;
+
+// ---------------- Lights and sky ----------------
+const hemi = new THREE.HemisphereLight(0xdfefff, 0x5b6b4a, 1.0);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff1d6, 2.4);
+sun.position.set(-40, 70, 35);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -90, right: 70, top: 60, bottom: -60, near: 10, far: 220 });
+sun.shadow.bias = -0.0004;
+scene.add(sun);
+
+function skyTexture(top, bottom) {
+  const c = document.createElement("canvas"); c.width = 2; c.height = 256;
+  const g = c.getContext("2d"), grad = g.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0, top); grad.addColorStop(1, bottom);
+  g.fillStyle = grad; g.fillRect(0, 0, 2, 256);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const SKY = { day: skyTexture("#6fa8dc", "#dceefb"), night: skyTexture("#070b1a", "#1d2a4a") };
+scene.background = SKY.day;
+scene.fog = new THREE.Fog(0xcfe3f5, 140, 330);
+
+// ---------------- Materials and helpers ----------------
+const M = {
+  grass: new THREE.MeshStandardMaterial({ color: 0x7fae5a, roughness: 1 }),
+  asphalt: new THREE.MeshStandardMaterial({ color: 0x3b3f45, roughness: 0.95 }),
+  concrete: new THREE.MeshStandardMaterial({ color: 0xc9c6bd, roughness: 0.9 }),
+  white: new THREE.MeshStandardMaterial({ color: 0xf4f4f0, roughness: 0.6 }),
+  paint: new THREE.MeshBasicMaterial({ color: 0xf2f2f2 }),
+  yellow: new THREE.MeshBasicMaterial({ color: 0xf2c230 }),
+  brand: new THREE.MeshStandardMaterial({ color: 0x0f8b8d, roughness: 0.5 }),
+  brand2: new THREE.MeshStandardMaterial({ color: 0xf28c28, roughness: 0.5 }),
+  steel: new THREE.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 0.6, roughness: 0.35 }),
+  dark: new THREE.MeshStandardMaterial({ color: 0x23272e, roughness: 0.6 }),
+  glass: new THREE.MeshStandardMaterial({ color: 0x9fd3f0, roughness: 0.1, metalness: 0.2, emissive: 0x000000 }),
+  trunk: new THREE.MeshStandardMaterial({ color: 0x7a5233, roughness: 1 }),
+  leaf: new THREE.MeshStandardMaterial({ color: 0x3f8f45, roughness: 0.9, flatShading: true }),
+  light: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4d8, emissiveIntensity: 0.6 }),
+};
+function box(w, h, d, mat, x, y, z, cast = true, receive = true) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = receive; return m;
+}
+function flat(w, d, mat, x, z, y = 0.02) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
+  m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; return m;
+}
+
+// ---------------- Static world: ground, road, forecourt, trees, kiosk ----------------
+const ROAD_Z = 30, QUEUE_HEAD = new THREE.Vector3(-12, 0, -2), SLOT = 5.4, ROW_LEN = 7, ROW_GAP = 5, MAX_ROWS = 5;
+scene.add(flat(600, 600, M.grass, 0, 0, 0));
+scene.add(flat(600, 12, M.asphalt, 0, ROAD_Z, 0.03));
+for (let x = -290; x < 300; x += 8) scene.add(flat(4, 0.35, M.paint, x, ROAD_Z, 0.05));
+scene.add(flat(86, 52, M.asphalt, -18, 4, 0.04));                 // forecourt and queue area
+scene.add(flat(26, 34, M.concrete, 0, -3, 0.06));                  // concrete apron under canopy
+for (let r = 0; r < MAX_ROWS; r++) {                               // painted queue lanes
+  const z = QUEUE_HEAD.z + r * ROW_GAP;
+  scene.add(flat(ROW_LEN * SLOT + 2, 0.2, M.yellow, QUEUE_HEAD.x - (ROW_LEN - 1) * SLOT / 2, z - 2.5, 0.07));
+}
+scene.add(flat(0.3, ROW_GAP * MAX_ROWS, M.yellow, QUEUE_HEAD.x - (ROW_LEN - 1) * SLOT - 4, QUEUE_HEAD.z + 7.5, 0.07));
+
+const kiosk = new THREE.Group();
+kiosk.add(box(16, 5, 9, M.white, 0, 2.5, 0));
+kiosk.add(box(16.6, 0.8, 9.6, M.brand, 0, 5.3, 0));
+kiosk.add(box(10, 2.4, 0.2, M.glass, 0, 2.2, 4.55, false));
+kiosk.position.set(24, 0, -20); scene.add(kiosk);
+
+function tree(x, z, s = 1) {
+  const g = new THREE.Group();
+  const t = new THREE.Mesh(new THREE.CylinderGeometry(0.35 * s, 0.5 * s, 3 * s, 7), M.trunk);
+  t.position.y = 1.5 * s; t.castShadow = true; g.add(t);
+  const l = new THREE.Mesh(new THREE.IcosahedronGeometry(2.6 * s, 0), M.leaf);
+  l.position.y = 4.6 * s; l.castShadow = true; g.add(l);
+  g.position.set(x, 0, z); scene.add(g);
+}
+[[-70, -24, 1.2], [-58, -30, 1], [-40, -28, 1.3], [40, -6, 1.1], [46, 12, 0.9], [-80, 12, 1.1],
+ [-74, 0, 0.9], [10, -34, 1.2], [60, -30, 1.4], [-30, 44, 1], [20, 46, 1.3], [-60, 46, 1.2]]
+  .forEach(([x, z, s]) => tree(x, z, s));
+
+// ---------------- Price board sign with live statistics ----------------
+const signCanvas = document.createElement("canvas"); signCanvas.width = 512; signCanvas.height = 640;
+const signTex = new THREE.CanvasTexture(signCanvas); signTex.colorSpace = THREE.SRGBColorSpace;
+const sign = new THREE.Group();
+sign.add(box(0.8, 9, 0.8, M.steel, 0, 4.5, 0));
+const board = new THREE.Mesh(new THREE.BoxGeometry(6.4, 8, 0.5),
+  [M.dark, M.dark, M.dark, M.dark, new THREE.MeshBasicMaterial({ map: signTex }), M.dark]);
+board.position.y = 12; board.castShadow = true; sign.add(board);
+sign.position.set(-70, 0, ROAD_Z - 9); sign.rotation.y = 0.6; scene.add(sign);
+function drawSign() {
+  const g = signCanvas.getContext("2d"), e = sim.engine;
+  g.fillStyle = "#0f8b8d"; g.fillRect(0, 0, 512, 640);
+  g.fillStyle = "#f28c28"; g.fillRect(0, 0, 512, 120);
+  g.fillStyle = "#fff"; g.font = "bold 84px system-ui, sans-serif"; g.textAlign = "center";
+  g.fillText("FUEL", 256, 92);
+  g.fillStyle = "#06343a"; g.fillRect(30, 150, 452, 450);
+  g.textAlign = "left"; g.fillStyle = "#9fe7e0"; g.font = "36px system-ui, sans-serif";
+  const rows = e ? [["Waiting", `${e.waiting.length}`], ["Pumps busy", `${e.busyCount()}/${e.c}`],
+                    ["Mean wait", e.started ? `${(e.waitSum / e.started).toFixed(1)} min` : "—"],
+                    ["Clock", `${(e.clock / 60).toFixed(1)} h`]]
+                 : [["Status", "idle"], ["Press", "Start"], ["", ""], ["", ""]];
+  rows.forEach(([k, v], i) => {
+    g.fillStyle = "#9fe7e0"; g.fillText(k, 56, 225 + i * 105);
+    g.fillStyle = "#ffd36b"; g.font = "bold 46px system-ui, sans-serif"; g.textAlign = "right";
+    g.fillText(v, 456, 225 + i * 105); g.textAlign = "left"; g.font = "36px system-ui, sans-serif";
+  });
+  signTex.needsUpdate = true;
+}
+
+// ---------------- Canopy and pumps (rebuilt when the pump count changes) ----------------
+const station = new THREE.Group(); scene.add(station);
+const pumpSlots = [];          // {z, screen, light, ring, ringStep}
+const canopyLights = [];
+let builtPumps = 0;
+const pumpZ = (p, c) => (p - (c - 1) / 2) * 6.5;
+function buildStation(c) {
+  station.clear(); pumpSlots.length = 0; canopyLights.length = 0;
+  const depth = Math.max(14, c * 6.5 + 6);
+  station.add(box(20, 0.9, depth, M.white, 0, 6.2, 0));
+  station.add(box(20.4, 1.1, depth + 0.4, M.brand, 0, 7.1, 0));
+  station.add(box(20.6, 0.35, depth + 0.6, M.brand2, 0, 6.45, 0, false));
+  for (const [x, z] of [[-8, -depth / 2 + 1], [8, -depth / 2 + 1], [-8, depth / 2 - 1], [8, depth / 2 - 1]])
+    station.add(box(0.7, 6, 0.7, M.steel, x, 3, z));
+  for (let p = 0; p < c; p++) {
+    const z = pumpZ(p, c);
+    station.add(box(9, 0.35, 1.6, M.concrete, 0, 0.18, z));                // island kerb
+    station.add(box(1.4, 2.6, 1.1, M.white, 0, 1.65, z));                  // dispenser body
+    station.add(box(1.5, 0.35, 1.2, M.brand, 0, 3.05, z));                 // dispenser cap
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.6),
+      new THREE.MeshStandardMaterial({ color: 0x0b1d24, emissive: 0x1a3a40, emissiveIntensity: 1 }));
+    screen.position.set(0, 2.3, z + 0.56); station.add(screen);
+    const hose = box(0.12, 0.12, 1.8, M.dark, 0.5, 1.2, z + 1.2, false, false); hose.visible = false; station.add(hose);
+    const lamp = box(4, 0.08, 0.9, M.light, 0, 5.72, z, false, false); station.add(lamp); canopyLights.push(lamp);
+    const light = new THREE.PointLight(0xfff0d0, 0, 22, 1.6); light.position.set(0, 5.3, z + 2); station.add(light);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.75, 1.05, 48, 1, Math.PI / 2, 0.01),
+      new THREE.MeshBasicMaterial({ color: 0x3ddc84, side: THREE.DoubleSide }));
+    ring.visible = false; station.add(ring);
+    pumpSlots.push({ z, screen, light, ring, ringStep: -1, hose });
+  }
+  builtPumps = c;
+  applyNight(night);
+}
+
+// ---------------- Vehicle models ----------------
+const templates = [];
+async function loadModels() {
+  const loader = new GLTFLoader();
+  for (const [name, b64] of Object.entries(window.CAR_MODELS)) {
+    const bin = Uint8Array.from(atob(b64), ch => ch.charCodeAt(0)).buffer;
+    const gltf = await loader.parseAsync(bin, "");
+    const root = gltf.scene;
+    const size = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3());
+    const len = Math.max(size.x, size.z), scale = 4.3 / len;
+    root.scale.setScalar(scale);
+    root.rotation.y = size.x > size.z ? -Math.PI / 2 : 0;   // make every model face +Z before the yaw below
+    root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    const wrap = new THREE.Group(); wrap.add(root); wrap.userData.name = name;
+    templates.push(wrap);
+  }
+}
+
+// ---------------- Vehicle sprites driven by the engine state ----------------
+const cars = new Map();      // vehicle id -> {obj, path: [Vector3], heading, wheels, mode}
+const tags = [];             // floating HTML labels
+const SPEED = 16;            // scene units per second (animation only)
+function queueSlot(i) {
+  const row = Math.floor(i / ROW_LEN), k = i % ROW_LEN;
+  const along = row % 2 === 0 ? k : ROW_LEN - 1 - k;
+  return new THREE.Vector3(QUEUE_HEAD.x - along * SLOT, 0, QUEUE_HEAD.z + row * ROW_GAP);
+}
+const MAX_SHOWN = ROW_LEN * MAX_ROWS;
+const ENTRY = new THREE.Vector3(-110, 0, ROAD_Z + 2.5), GATE = new THREE.Vector3(-62, 0, ROAD_Z - 4);
+function spawn(id, startAt) {
+  const t = templates[id % templates.length].clone(true);
+  const wheels = []; t.traverse(o => { if (/wheel/i.test(o.name)) wheels.push(o); });
+  t.position.copy(startAt); scene.add(t);
+  const car = { obj: t, path: [], heading: Math.PI / 2, wheels, mode: "new" };
+  cars.set(id, car); return car;
+}
+function setPath(car, pts) {
+  car.path = pts.map(p => p.clone());
+  // Each drive takes about 0.4 simulated minutes, shown over 0.25-1.6 real seconds,
+  // so the animation keeps pace with the simulation clock at any speed setting.
+  let len = 0, prev = car.obj.position;
+  for (const p of car.path) { len += Math.hypot(p.x - prev.x, p.z - prev.z); prev = p; }
+  const simMinPerSec = Math.max(0.1, +document.getElementById("speed").value);
+  const seconds = Math.min(1.6, Math.max(0.25, 0.4 / simMinPerSec));
+  car.speed = Math.max(SPEED, len / seconds);
+}
+
+function sync() {
+  const e = sim.engine, c = sim.pumps();
+  if (c !== builtPumps) buildStation(c);
+  if (!e) { for (const car of cars.values()) scene.remove(car.obj); cars.clear(); lastVehicleCount = 0; return; }
+  const live = new Set();
+  e.waiting.forEach((v, i) => {
+    if (i >= MAX_SHOWN) return;
+    live.add(v.id);
+    let car = cars.get(v.id);
+    const slot = queueSlot(i);
+    if (!car) { car = spawn(v.id, ENTRY); setPath(car, [GATE, new THREE.Vector3(GATE.x, 0, slot.z), slot]); car.mode = "wait"; car.slot = i; }
+    else if (car.mode === "wait" && car.slot !== i) {
+      const pts = [];
+      const r0 = Math.floor(car.slot / ROW_LEN), r1 = Math.floor(i / ROW_LEN);
+      for (let r = r0; r > r1; r--) pts.push(queueSlot(r * ROW_LEN));     // follow the snake around each bend
+      pts.push(slot); setPath(car, pts); car.slot = i;
+    }
+  });
+  e.pumpVeh.forEach((v, p) => {
+    if (!v) return;
+    live.add(v.id);
+    let car = cars.get(v.id);
+    const z = pumpSlots[p] ? pumpSlots[p].z + 2.1 : 0, bay = new THREE.Vector3(1, 0, z);
+    let fresh = false;
+    if (!car) { car = spawn(v.id, ENTRY); fresh = true; }          // found a free pump on arrival
+    if (car.mode !== "pump") {
+      const via = fresh ? [GATE, new THREE.Vector3(GATE.x + 10, 0, QUEUE_HEAD.z)] : [];
+      setPath(car, [...via, new THREE.Vector3(QUEUE_HEAD.x + 5, 0, z), bay]);
+      car.mode = "pump"; car.pump = p;
+    }
+  });
+  for (const [id, car] of cars) {
+    if (live.has(id) || car.mode === "leave" || car.mode === "balk") continue;
+    if (car.mode === "pump") {
+      const z = car.obj.position.z;
+      setPath(car, [new THREE.Vector3(16, 0, z), new THREE.Vector3(26, 0, ROAD_Z - 2.5), new THREE.Vector3(140, 0, ROAD_Z - 2.5)]);
+      car.mode = "leave";
+    } else { scene.remove(car.obj); cars.delete(id); }      // condensed off-screen queue member
+  }
+  // Drivers who balk drive past on the road without entering.
+  for (let k = lastVehicleCount; k < e.vehicles.length; k++) {
+    const v = e.vehicles[k];
+    if (v.balked) {
+      const car = spawn(1e9 + k, ENTRY); car.mode = "balk";
+      setPath(car, [new THREE.Vector3(140, 0, ROAD_Z + 2.5)]);
+    }
+  }
+  lastVehicleCount = e.vehicles.length;
+}
+let lastVehicleCount = 0;
+
+function move(dt) {
+  const instant = sim.reduceMotion;
+  for (const [id, car] of cars) {
+    let budget = (instant ? 1e6 : (car.speed || SPEED) * dt);
+    while (budget > 0 && car.path.length) {
+      const target = car.path[0], pos = car.obj.position;
+      const dx = target.x - pos.x, dz = target.z - pos.z, dist = Math.hypot(dx, dz);
+      if (dist < 1e-3) { car.path.shift(); continue; }
+      const step = Math.min(dist, budget);
+      pos.x += dx / dist * step; pos.z += dz / dist * step; budget -= step;
+      const want = Math.atan2(dx, dz);
+      let diff = want - car.heading; diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      car.heading += instant ? diff : diff * Math.min(1, dt * 10);
+      car.wheels.forEach(w => { w.rotation.x += step / 0.35; });
+      if (step === dist) car.path.shift();
+    }
+    car.obj.rotation.y = car.heading;
+    if ((car.mode === "leave" || car.mode === "balk") && !car.path.length) { scene.remove(car.obj); cars.delete(id); }
+  }
+}
+
+function updatePumps() {
+  const e = sim.engine;
+  pumpSlots.forEach((slot, p) => {
+    const v = e && e.pumpVeh[p];
+    const car = v && cars.get(v.id);
+    const parked = car && car.mode === "pump" && car.path.length === 0;
+    slot.screen.material.emissive.setHex(v ? 0x2fd17a : 0x1a3a40);
+    slot.hose.visible = !!parked;
+    if (parked) {
+      const prog = Math.max(0, Math.min(1, (e.clock - v.start) / v.service));
+      const step = Math.round(prog * 48);
+      if (step !== slot.ringStep) {
+        slot.ring.geometry.dispose();
+        slot.ring.geometry = new THREE.RingGeometry(0.75, 1.05, 48, 1, Math.PI / 2, -Math.max(0.01, prog * Math.PI * 2));
+        slot.ringStep = step;
+      }
+      slot.ring.position.set(car.obj.position.x, 3.6, car.obj.position.z);
+      slot.ring.quaternion.copy(camera.quaternion);
+      slot.ring.visible = true;
+    } else slot.ring.visible = false;
+  });
+}
+
+// ---------------- Floating labels ----------------
+function tag(text, cls = "") { const d = document.createElement("div"); d.className = "tag3d " + cls; d.textContent = text; host.appendChild(d); return d; }
+const pumpTags = [], overflowTag = tag("", "warn"), statusTag = tag("");
+function placeTag(el, v3) {
+  const p = v3.clone().project(camera);
+  const visible = p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1;
+  el.style.display = visible ? "" : "none";
+  el.style.left = `${(p.x + 1) / 2 * host.clientWidth}px`;
+  el.style.top = `${(1 - p.y) / 2 * host.clientHeight}px`;
+}
+function updateTags() {
+  while (pumpTags.length < pumpSlots.length) pumpTags.push(tag(""));
+  pumpTags.forEach((el, p) => {
+    if (p >= pumpSlots.length) { el.style.display = "none"; return; }
+    const e = sim.engine, busy = e && e.pumpVeh[p];
+    el.textContent = `P${p + 1}`;
+    el.style.background = busy ? "rgba(30, 142, 62, 0.9)" : "rgba(20, 28, 38, 0.78)";
+    placeTag(el, new THREE.Vector3(-1, 3.6, pumpSlots[p].z));
+  });
+  const e = sim.engine, hidden = e ? Math.max(0, e.waiting.length - MAX_SHOWN) : 0;
+  overflowTag.textContent = `+${hidden} more waiting on the road`;
+  if (hidden > 0) placeTag(overflowTag, new THREE.Vector3(GATE.x, 3, ROAD_Z - 2)); else overflowTag.style.display = "none";
+  statusTag.textContent = e ? `Queue: ${e.waiting.length} waiting` : "Press Start";
+  placeTag(statusTag, queueSlot(ROW_LEN - 1).add(new THREE.Vector3(0, 4.2, -3)));
+}
+
+// ---------------- Day / night ----------------
+let night = false;
+function applyNight(on) {
+  night = on;
+  scene.background = on ? SKY.night : SKY.day;
+  scene.fog.color.set(on ? 0x101828 : 0xcfe3f5);
+  hemi.intensity = on ? 0.18 : 1.0;
+  sun.intensity = on ? 0.25 : 2.4;
+  sun.color.set(on ? 0x8fa8ff : 0xfff1d6);
+  canopyLights.forEach(l => { l.material.emissiveIntensity = on ? 3.5 : 0.6; });
+  pumpSlots.forEach(s => { s.light.intensity = on ? 60 : 0; });
+  M.glass.emissive.set(on ? 0xffd27a : 0x000000);
+  document.getElementById("btnNight").setAttribute("aria-pressed", String(on));
+}
+
+// ---------------- Layout, loop and controls ----------------
+function resize() {
+  const w = host.clientWidth, h = host.clientHeight;
+  if (!w || !h) return;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(host);
+
+let last = performance.now(), signTimer = 0;
+function loop(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (window.scene3dActive) {
+    sync(); move(dt); updatePumps(); updateTags(); controls.update();
+    signTimer -= dt; if (signTimer <= 0) { drawSign(); signTimer = 0.25; }
+    renderer.render(scene, camera);
+  }
+  requestAnimationFrame(loop);
+}
+
+function show3d(on) {
+  window.scene3dActive = on;
+  host.hidden = !on; document.getElementById("hint3d").hidden = !on; canvas2d.hidden = on;
+  document.getElementById("btn2d").setAttribute("aria-pressed", String(!on));
+  document.getElementById("btnNight").disabled = !on; document.getElementById("btnCam").disabled = !on;
+  if (on) resize(); else window.dispatchEvent(new Event("resize"));
+}
+document.getElementById("btnNight").addEventListener("click", () => applyNight(!night));
+document.getElementById("btnCam").addEventListener("click", () => { camera.position.copy(HOME.pos); controls.target.copy(HOME.target); });
+document.getElementById("btn2d").addEventListener("click", () => show3d(!window.scene3dActive));
+
+try {
+  document.documentElement.dataset.view3d = "loading";
+  await loadModels();
+  buildStation(sim.pumps());
+  document.getElementById("viewTools").hidden = false;
+  show3d(true);
+  drawSign();
+  requestAnimationFrame(loop);
+  window.view3d = { scene, camera, controls, renderer, cars, applyNight };   // for debugging in the console
+  document.documentElement.dataset.view3d = "ready";
+} catch (err) {                       // keep the 2D view if anything in the 3D set-up fails
+  window.scene3dActive = false; host.hidden = true;
+  document.documentElement.dataset.view3d = "failed: " + err.message;
+  console.warn("3D view unavailable, using the 2D view:", err.message);
+}
+}   // end of WebGL-available branch
 </script>
 </body>
 </html>

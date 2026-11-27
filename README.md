@@ -4,7 +4,7 @@ How many pumps keep the mean wait at a crisis-era fuel station under one hour? T
 
 **Live demo:** https://chamikalakshan.github.io/fuel-queue-simulator/ &nbsp;·&nbsp; [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/chamikalakshan/fuel-queue-simulator/blob/main/notebook/fuel-queue-simulator.ipynb)
 
-![Web demo during a peak-demand run](figures/demo_screenshot.png)
+![3D web demo at night: cars queue in a snaking line for two pumps](figures/demo_3d_night.png)
 
 ## The problem
 
@@ -21,11 +21,11 @@ All rates are illustrative assumptions, not measurements.
   pip install -r requirements.txt
   jupyter notebook notebook/fuel-queue-simulator.ipynb
   ```
-- **Demo:** open the live link above, or double-click `docs/index.html`. It is client-side only and has no dependencies.
+- **Demo:** open the live link above, or double-click `docs/index.html`. It is client-side only. The 3D view loads three.js from a CDN and falls back to a 2D view when offline.
 
 ## User guide
 
-Set the arrival rate, mean pump occupancy, number of pumps and an optional balking threshold. Then press **Start**, **Pause** or **Reset** and watch the line form. The demo shows the live mean wait, the time-weighted queue length and the Erlang-C target, plus a chart of wait against pump count. See **[USER_GUIDE.md](USER_GUIDE.md)** for details, a labelled screenshot and scenarios to try.
+Set the arrival rate, mean pump occupancy, number of pumps and an optional balking threshold. Then press **Start**, **Pause** or **Reset** and watch a 3D station (three.js, with day and night modes and an orbit camera) as cars queue, refuel and leave. The demo shows the live mean wait, the time-weighted queue length and the Erlang-C target, plus a chart of wait against pump count. See **[USER_GUIDE.md](USER_GUIDE.md)** for details, a labelled screenshot and scenarios to try.
 
 ## Model and maths
 
@@ -83,4 +83,4 @@ AI coding and writing assistants (Claude, used as an agent) helped write the sim
 
 ## Licence and data credits
 
-Code is released under the [MIT licence](LICENSE). The project uses no external datasets; all inputs are assumed values documented in [data/README.md](data/README.md). Background on the National Fuel Pass comes from public ICTA and Central Bank of Sri Lanka material (see REFERENCES.md).
+Code is released under the [MIT licence](LICENSE). The project uses no external datasets; all inputs are assumed values documented in [data/README.md](data/README.md). The 3D vehicles come from the [Kenney Car Kit](https://kenney.nl/assets/car-kit) (CC0 1.0), and [three.js](https://threejs.org) (MIT) is loaded from jsDelivr. Background on the National Fuel Pass comes from public ICTA and Central Bank of Sri Lanka material (see REFERENCES.md).
