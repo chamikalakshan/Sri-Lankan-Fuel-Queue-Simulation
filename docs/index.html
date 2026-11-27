@@ -1,0 +1,542 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fuel Queue Simulator</title>
+<meta name="description" content="Interactive M/M/c fuel-station queue: how many pumps keep the mean wait under one hour?">
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --ink: #1d232b; --muted: #5d6874; --line: #dde2e8;
+    --accent: #1f6feb; --accent-ink: #ffffff; --warn: #c0392b; --ok: #1e8e3e; --amber: #d98e04;
+    --car: #3d7be0; --car-wait: #e08a1e; --pump: #eef2f6; --pump-busy: #fff4e0; --road: #e9ecf0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f141a; --panel: #171e26; --ink: #e6ebf0; --muted: #9aa7b4; --line: #2a3440;
+      --accent: #4c8dff; --accent-ink: #0b1016; --warn: #ff6b5b; --ok: #4cc06a; --amber: #f3b23c;
+      --car: #6aa0ff; --car-wait: #f3a53c; --pump: #202a35; --pump-busy: #3a2f1a; --road: #1d252e;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f141a; --panel: #171e26; --ink: #e6ebf0; --muted: #9aa7b4; --line: #2a3440;
+    --accent: #4c8dff; --accent-ink: #0b1016; --warn: #ff6b5b; --ok: #4cc06a; --amber: #f3b23c;
+    --car: #6aa0ff; --car-wait: #f3a53c; --pump: #202a35; --pump-busy: #3a2f1a; --road: #1d252e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { padding: 20px 16px 8px; max-width: 1180px; margin: 0 auto; }
+  h1 { font-size: 1.45rem; margin: 0 0 4px; letter-spacing: -0.01em; }
+  header p { margin: 0; color: var(--muted); }
+  main { max-width: 1180px; margin: 0 auto; padding: 8px 16px 32px;
+         display: grid; grid-template-columns: 320px 1fr; gap: 16px; }
+  @media (max-width: 880px) { main { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .panel h2 { font-size: 0.95rem; margin: 0 0 10px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+  label { display: block; font-weight: 600; margin-top: 10px; }
+  label span.val { float: right; font-weight: 500; font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  select, input[type=number] { width: 100%; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--line);
+         background: var(--panel); color: var(--ink); font: inherit; }
+  .hint { color: var(--muted); font-size: 0.82rem; margin: 2px 0 0; }
+  .buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+  button { font: inherit; font-weight: 600; padding: 8px 10px; border-radius: 7px; border: 1px solid var(--line);
+           background: var(--panel); color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  button.wide { width: 100%; margin-top: 8px; }
+  .status { margin-top: 12px; padding: 8px 10px; border-radius: 7px; font-weight: 600; font-size: 0.9rem; }
+  .status.ok { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
+  .status.bad { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); }
+  .right { display: grid; gap: 16px; min-width: 0; }
+  canvas { width: 100%; display: block; border-radius: 8px; }
+  #scene { height: 230px; } #chart { height: 260px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 12px; }
+  .stat { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .stat .k { color: var(--muted); font-size: 0.78rem; }
+  .stat .v { font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .stat .s { color: var(--muted); font-size: 0.75rem; }
+  .two { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; }
+  @media (max-width: 880px) { .two { grid-template-columns: 1fr; } }
+  #checks div { margin: 4px 0; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+  .pass { color: var(--ok); font-weight: 700; } .fail { color: var(--warn); font-weight: 700; }
+  details { margin-top: 4px; } summary { cursor: pointer; font-weight: 700; }
+  details p, details li { color: var(--ink); font-size: 0.9rem; }
+  code { font-size: 0.85em; background: var(--road); padding: 1px 4px; border-radius: 4px; }
+  footer { max-width: 1180px; margin: 0 auto; padding: 0 16px 24px; color: var(--muted); font-size: 0.8rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Fuel Queue Simulator</h1>
+  <p>One shared first-come, first-served line feeding 1–4 identical pumps (M/M/c). How many pumps keep the mean wait under one hour?</p>
+</header>
+
+<main>
+  <section class="panel" aria-label="Controls">
+    <h2>Parameters</h2>
+    <label for="lam">Arrival rate λ <span class="val" id="lamV"></span></label>
+    <input id="lam" type="range" min="1" max="40" step="0.5" value="24">
+    <p class="hint">Vehicles per hour for the whole station.</p>
+
+    <label for="svc">Mean pump occupancy s <span class="val" id="svcV"></span></label>
+    <input id="svc" type="range" min="2" max="6" step="0.25" value="4">
+    <p class="hint">Minutes a vehicle holds a pump (4 = baseline, 3 = hypothetical QR scenario).</p>
+
+    <label for="pumps">Number of pumps c <span class="val" id="pumpsV"></span></label>
+    <input id="pumps" type="range" min="1" max="4" step="1" value="2">
+
+    <label for="balk">Balking threshold K</label>
+    <select id="balk">
+      <option value="off" selected>Off (core model: everyone joins)</option>
+      <option value="0">0</option><option value="2">2</option><option value="5">5</option><option value="10">10</option>
+    </select>
+    <p class="hint">Extension: a driver leaves if all pumps are busy and K or more are waiting.</p>
+
+    <label for="speed">Speed <span class="val" id="speedV"></span></label>
+    <input id="speed" type="range" min="1" max="300" step="1" value="30">
+    <p class="hint">Simulated minutes per real second (does not change the results).</p>
+
+    <label for="seed">Seed</label>
+    <input id="seed" type="number" value="4042" min="0" step="1">
+
+    <div class="buttons">
+      <button id="start" class="primary">Start</button>
+      <button id="pause">Pause</button>
+      <button id="reset">Reset</button>
+    </div>
+    <div id="status" class="status ok"></div>
+    <p class="hint" id="frozen"></p>
+
+    <details>
+      <summary>About / How to use</summary>
+      <p><b>Model.</b> Vehicles arrive at random (exponential gaps, mean 60/λ min) and join one line. The head of the line takes the lowest-numbered free pump. Pump occupancy is exponential with mean s minutes. The engine is a next-event simulation: the clock jumps from one arrival or completion to the next. At a shared time it releases finished pumps, then serves drivers already waiting, then adds new arrivals, exactly like the companion notebook.</p>
+      <p><b>How to use.</b> Set λ, s and c, then press <b>Start</b>. <b>Pause</b> freezes the run. <b>Reset</b> clears it. Parameters are frozen during a run, so change them after Reset.</p>
+      <p><b>Try this.</b> Start with 24 veh/h, 4 min and 2 pumps: the live mean settles near the Erlang-C value of 7.1 min. Then reset, set λ = 29.5 and watch the line grow; the analytic chart jumps to 117 min. Add a third pump, or set s = 3 (the QR scenario), and the wait falls to a few minutes.</p>
+      <p><b>Reading the outputs.</b> <i>Mean wait so far</i> averages (service start − arrival) over the vehicles that have started service, including the empty start, so it is a finite-run number, not a steady-state estimate. The chart shows the Erlang-C steady-state wait for 1–4 pumps at the current λ and s. Where λ and s match the notebook grid (λ = 10, 24, 29.5; s = 3, 4), it also shows the notebook's 30-run mean and 95% CI. The dashed red line is the 60-minute target. When ρ ≥ 1 there is no steady state, so the line grows without limit.</p>
+      <p><b>Reference checks.</b> (1) The fixed three-vehicle fixture must give waits [0, 2, 3] min (one pump) and [0, 0, 1] min (two pumps), with means within 10<sup>−9</sup> min of the notebook's 5/3 and 1/3. (2) The browser engine runs 30 replications of the starter case (24 veh/h, 4 min, 2 pumps, warm-up 2,000 + measurement 20,000 min) and must match the notebook's 7.222 min within 1.0 min. The browser uses its own random generator, so this is a statistical match.</p>
+      <p><b>Limitations.</b> The inputs are assumed, not measured. Arrivals have a constant rate, fuel never runs out, and a short live run is noisy. Use the notebook for estimates with confidence intervals.</p>
+    </details>
+  </section>
+
+  <div class="right">
+    <section class="panel" aria-label="Live simulation">
+      <h2>Live station</h2>
+      <canvas id="scene" height="230" role="img" aria-label="Animated queue: vehicles wait in a line and move to pumps"></canvas>
+      <div class="stats">
+        <div class="stat"><div class="k">Simulated time</div><div class="v" id="sTime">0.0 h</div><div class="s" id="sTimeMin">0 min</div></div>
+        <div class="stat"><div class="k">Waiting now</div><div class="v" id="sWait">0</div><div class="s">vehicles in the line</div></div>
+        <div class="stat"><div class="k">Pumps busy</div><div class="v" id="sBusy">0 / 2</div><div class="s" id="sUtil">utilisation so far —</div></div>
+        <div class="stat"><div class="k">Mean wait so far</div><div class="v" id="sMeanW">—</div><div class="s" id="sMeanN">n = 0 started</div></div>
+        <div class="stat"><div class="k">Mean queue so far</div><div class="v" id="sMeanQ">—</div><div class="s">time-weighted, vehicles</div></div>
+        <div class="stat"><div class="k">Erlang-C target</div><div class="v" id="sTarget">—</div><div class="s" id="sTargetS">steady-state Wq</div></div>
+        <div class="stat"><div class="k">Balked</div><div class="v" id="sBalk">0</div><div class="s" id="sBalkS">balking off</div></div>
+      </div>
+    </section>
+
+    <div class="two">
+      <section class="panel" aria-label="Wait versus pumps chart">
+        <h2>Mean wait vs number of pumps</h2>
+        <canvas id="chart" height="260" role="img" aria-label="Chart of mean wait for 1 to 4 pumps"></canvas>
+        <p class="hint" id="chartNote"></p>
+      </section>
+      <section class="panel" aria-label="Reference checks">
+        <h2>Consistency with the notebook</h2>
+        <button id="runChecks" class="wide">Run reference checks</button>
+        <div id="checks"><div class="hint">Checks run automatically when the page loads.</div></div>
+      </section>
+    </div>
+  </div>
+</main>
+<footer>Client-side only: no server, no external libraries. Assumed illustrative inputs; see the About panel for limitations.</footer>
+
+<script>
+"use strict";
+// ---------------- Random numbers (seeded, two independent streams) ----------------
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function expMinutes(rng, ratePerMin) {        // inverse transform: T = -ln(1-U)/r
+  let u = rng();
+  while (u === 0) u = rng();
+  return -Math.log1p(-u) / ratePerMin;
+}
+function poissonInputs(lamPerHour, svcMeanMin, seed, endMin) {
+  // Yields [arrivalMin, serviceMin] pairs, like vehicle_inputs() in the notebook.
+  const arrRng = mulberry32(seed * 2 + 1), svcRng = mulberry32(seed * 2 + 2);
+  const rate = lamPerHour / 60, mu = 1 / svcMeanMin;
+  let t = expMinutes(arrRng, rate);
+  return function next() {
+    if (t >= endMin) return null;
+    const pair = [t, expMinutes(svcRng, mu)];
+    t += expMinutes(arrRng, rate);
+    return pair;
+  };
+}
+function listInputs(pairs) { let i = 0; return () => (i < pairs.length ? pairs[i++] : null); }
+
+// ---------------- Next-event engine (same rules as the notebook's simulate_queue) ----------------
+class QueueEngine {
+  constructor(nextPair, pumps, balkK = null) {
+    this.nextPair = nextPair; this.c = pumps; this.K = balkK;
+    this.clock = 0; this.waiting = []; this.pumpVeh = Array(pumps).fill(null);
+    this.pumpFree = Array(pumps).fill(Infinity); this.vehicles = [];
+    this.completed = 0; this.balked = 0; this.waitSum = 0; this.started = 0;
+    this.queueArea = 0; this.busyArea = 0; this.lastT = 0;
+    this.next = this.read();
+  }
+  read() {
+    const p = this.nextPair();
+    if (!p) return null;
+    return { id: this.vehicles.length + 1, arrival: p[0], service: p[1], start: null, departure: null, pump: null, balked: false };
+  }
+  busyCount() { return this.pumpVeh.filter(v => v !== null).length; }
+  nextEventTime() {
+    return Math.min(this.next ? this.next.arrival : Infinity, Math.min(...this.pumpFree));
+  }
+  dispatch() {
+    for (let p = 0; p < this.c && this.waiting.length; p++) {
+      if (this.pumpVeh[p] === null) {
+        const v = this.waiting.shift();
+        v.start = this.clock; v.pump = p;
+        this.pumpVeh[p] = v; this.pumpFree[p] = this.clock + v.service;
+        this.waitSum += v.start - v.arrival; this.started++;
+      }
+    }
+  }
+  step() {                                   // process every event at the next event time
+    const t = this.nextEventTime();
+    if (t === Infinity) return false;
+    this.queueArea += this.waiting.length * (t - this.lastT);
+    this.busyArea += this.busyCount() * (t - this.lastT);
+    this.clock = t; this.lastT = t;
+    for (let p = 0; p < this.c; p++) {     // 1. releases, in pump order
+      if (this.pumpFree[p] === t) {
+        const v = this.pumpVeh[p];
+        v.departure = t; this.pumpVeh[p] = null; this.pumpFree[p] = Infinity; this.completed++;
+      }
+    }
+    this.dispatch();                         // 2. drivers already waiting go first
+    while (this.next && this.next.arrival === t) {   // 3. arrivals in input order
+      const v = this.next; this.vehicles.push(v);
+      const allBusy = this.busyCount() === this.c;
+      if (this.K !== null && allBusy && this.waiting.length >= this.K) { v.balked = true; this.balked++; }
+      else { this.waiting.push(v); this.dispatch(); }
+      this.next = this.read();
+    }
+    console.assert(this.vehicles.length === this.waiting.length + this.busyCount() + this.completed + this.balked,
+                   "conservation failed");
+    return true;
+  }
+  advanceTo(target, maxEvents = Infinity) {  // returns false if the event budget ran out
+    let n = 0;
+    for (;;) {
+      const t = this.nextEventTime();
+      if (t === Infinity || t > target) break;   // no events left, or next one is later
+      if (n++ >= maxEvents) return false;
+      this.step();
+    }
+    if (target !== Infinity) {
+      this.queueArea += this.waiting.length * (target - this.lastT);
+      this.busyArea += this.busyCount() * (target - this.lastT);
+      this.lastT = target; this.clock = target;
+    }
+    return true;
+  }
+}
+
+// ---------------- Analytics (Erlang-C) ----------------
+function factorial(n) { let f = 1; for (let i = 2; i <= n; i++) f *= i; return f; }
+function erlangC(lamH, sMin, c) {           // returns {wq (min), lq, pw} or null if unstable
+  const mu = 60 / sMin, a = lamH / mu, rho = a / c;
+  if (rho >= 1) return null;
+  let A = 0; for (let n = 0; n < c; n++) A += Math.pow(a, n) / factorial(n);
+  const B = Math.pow(a, c) / (factorial(c) * (1 - rho)), pw = B / (A + B);
+  const wqH = pw / (c * mu - lamH);
+  return { wq: 60 * wqH, lq: lamH * wqH, pw };
+}
+// Notebook results (30 replications, 95% CI): key "lambda|s" -> pumps -> [Wq, low, high, Lq]
+const NOTEBOOK = {"10|4": {"1": [7.683, 7.371, 7.996, 1.274], "2": [0.495, 0.471, 0.52, 0.082], "3": [0.055, 0.05, 0.06, 0.009], "4": [0.006, 0.005, 0.007, 0.001]}, "24|4": {"2": [7.222, 6.845, 7.599, 2.888], "3": [0.801, 0.775, 0.827, 0.32], "4": [0.155, 0.148, 0.162, 0.062]}, "29.5|4": {"2": [109.136, 102.508, 115.765, 53.654], "3": [1.682, 1.607, 1.757, 0.829], "4": [0.324, 0.309, 0.339, 0.16]}, "10|3": {"1": [2.95, 2.844, 3.056, 0.489], "2": [0.197, 0.187, 0.208, 0.033], "3": [0.018, 0.016, 0.02, 0.003], "4": [0.001, 0.001, 0.002, 0.0]}, "24|3": {"2": [1.717, 1.668, 1.767, 0.687], "3": [0.241, 0.233, 0.249, 0.096], "4": [0.041, 0.039, 0.043, 0.016]}, "29.5|3": {"2": [3.64, 3.468, 3.811, 1.793], "3": [0.448, 0.431, 0.465, 0.221], "4": [0.084, 0.079, 0.088, 0.041]}};
+
+// ---------------- UI state ----------------
+const $ = id => document.getElementById(id);
+const ui = { lam: $("lam"), svc: $("svc"), pumps: $("pumps"), balk: $("balk"), speed: $("speed"), seed: $("seed") };
+let engine = null, running = false, rafId = null, lastWall = null, simTarget = 0, runParams = null;
+const sprites = new Map();     // vehicle id -> {x, y, state}
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function params() {
+  return { lam: +ui.lam.value, s: +ui.svc.value, c: +ui.pumps.value,
+           K: ui.balk.value === "off" ? null : +ui.balk.value, seed: Math.max(0, Math.floor(+ui.seed.value || 0)) };
+}
+function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+function updateLabels() {
+  const p = params();
+  $("lamV").textContent = `${p.lam} veh/h`;
+  $("svcV").textContent = `${p.s} min`;
+  $("pumpsV").textContent = p.c;
+  $("speedV").textContent = `${ui.speed.value} min/s`;
+  const rho = p.lam * p.s / (60 * p.c);
+  const st = $("status");
+  if (rho < 1) { st.className = "status ok"; st.textContent = `ρ = ${rho.toFixed(3)} · stable`; }
+  else {
+    st.className = "status bad";
+    st.textContent = `ρ = ${rho.toFixed(3)} · ${rho === 1 ? "critical" : "overloaded"}: no steady state` +
+                     (p.K === null ? ", the line grows without limit" : " (balking keeps the line finite)");
+  }
+  const t = erlangC(p.lam, p.s, p.c);
+  $("sTarget").textContent = t ? `${t.wq.toFixed(2)} min` : "none";
+  $("sTargetS").textContent = t ? `steady-state Wq, P(wait) = ${t.pw.toFixed(3)}` : "ρ ≥ 1: no steady state";
+  if (p.K !== null) $("sTargetS").textContent += " · ignores balking";
+  drawChart();
+}
+
+function setControlsDisabled(disabled) {
+  for (const k of ["lam", "svc", "pumps", "balk", "seed"]) ui[k].disabled = disabled;
+  $("frozen").textContent = disabled ? "Parameters are frozen for this run. Press Reset to change them." : "";
+}
+
+function newEngine() {
+  runParams = params();
+  engine = new QueueEngine(poissonInputs(runParams.lam, runParams.s, runParams.seed, Infinity), runParams.c, runParams.K);
+  simTarget = 0; sprites.clear();
+}
+
+function start() {
+  if (!engine) newEngine();
+  running = true; lastWall = null; setControlsDisabled(true);
+  $("start").disabled = true; $("pause").disabled = false;
+  if (!rafId) rafId = requestAnimationFrame(frame);
+}
+function pause() {
+  running = false; $("start").disabled = false; $("pause").disabled = true;
+  $("start").textContent = "Resume";
+}
+function reset() {
+  running = false; if (rafId) cancelAnimationFrame(rafId); rafId = null;
+  engine = null; sprites.clear(); simTarget = 0; setControlsDisabled(false);
+  $("start").disabled = false; $("pause").disabled = true; $("start").textContent = "Start";
+  updateStats(); drawScene();
+}
+
+function frame(wall) {
+  rafId = null;
+  if (running && engine) {
+    if (lastWall !== null) {
+      const dt = Math.min(0.1, (wall - lastWall) / 1000);
+      simTarget += dt * (+ui.speed.value);
+    }
+    lastWall = wall;
+    engine.advanceTo(simTarget, 20000);      // cap work per frame for long backlogs
+  }
+  updateStats(); drawScene();
+  if (running) rafId = requestAnimationFrame(frame);
+}
+
+function fmtMin(x) { return x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2); }
+function updateStats() {
+  const c = engine ? engine.c : +ui.pumps.value;
+  if (!engine) {
+    $("sTime").textContent = "0.0 h"; $("sTimeMin").textContent = "0 min"; $("sWait").textContent = "0";
+    $("sBusy").textContent = `0 / ${c}`; $("sUtil").textContent = "utilisation so far —";
+    $("sMeanW").textContent = "—"; $("sMeanN").textContent = "n = 0 started"; $("sMeanQ").textContent = "—";
+    $("sBalk").textContent = "0"; $("sBalkS").textContent = ui.balk.value === "off" ? "balking off" : `K = ${ui.balk.value}`;
+    return;
+  }
+  const t = engine.clock;
+  $("sTime").textContent = `${(t / 60).toFixed(1)} h`;
+  $("sTimeMin").textContent = `${t.toFixed(0)} min`;
+  $("sWait").textContent = engine.waiting.length;
+  $("sBusy").textContent = `${engine.busyCount()} / ${c}`;
+  $("sUtil").textContent = t > 0 ? `utilisation so far ${(engine.busyArea / (t * c)).toFixed(3)}` : "utilisation so far —";
+  $("sMeanW").textContent = engine.started ? `${fmtMin(engine.waitSum / engine.started)} min` : "—";
+  $("sMeanN").textContent = `n = ${engine.started} started (finite run)`;
+  $("sMeanQ").textContent = t > 0 ? (engine.queueArea / t).toFixed(2) : "—";
+  $("sBalk").textContent = engine.balked;
+  const offered = engine.vehicles.length;
+  $("sBalkS").textContent = engine.K === null ? "balking off" :
+      `K = ${engine.K} · ${offered ? (100 * engine.balked / offered).toFixed(1) : "0.0"}% of arrivals`;
+}
+
+// ---------------- Drawing ----------------
+function fitCanvas(cv) {
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const h = r.height || +cv.getAttribute("height");
+  if (cv.width !== Math.round(r.width * dpr) || cv.height !== Math.round(h * dpr)) {
+    cv.width = Math.round(r.width * dpr); cv.height = Math.round(h * dpr);
+  }
+  const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, w: r.width, h };
+}
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+function drawScene() {
+  const { ctx, w, h } = fitCanvas($("scene"));
+  ctx.clearRect(0, 0, w, h);
+  const c = engine ? engine.c : +ui.pumps.value;
+  const pumpX = w - 150, laneY = h / 2, slotH = Math.min(46, (h - 30) / c);
+  // road
+  ctx.fillStyle = css("--road"); ctx.fillRect(0, laneY - 18, pumpX - 20, 36);
+  ctx.fillStyle = css("--muted"); ctx.font = "12px system-ui"; ctx.fillText("shared line (FCFS) →", 10, laneY - 24);
+  // pumps
+  const pumpY = p => (h - c * slotH) / 2 + p * slotH + slotH / 2;
+  for (let p = 0; p < c; p++) {
+    const busy = engine && engine.pumpVeh[p] !== null;
+    ctx.fillStyle = busy ? css("--pump-busy") : css("--pump");
+    ctx.strokeStyle = css("--line"); roundRect(ctx, pumpX, pumpY(p) - slotH / 2 + 3, 130, slotH - 6, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = css("--ink"); ctx.font = "600 12px system-ui";
+    ctx.fillText(`P${p + 1}`, pumpX + 8, pumpY(p) + 4);
+    ctx.fillStyle = css("--muted"); ctx.font = "11px system-ui";
+    ctx.fillText(busy ? `busy → ${engine.pumpFree[p].toFixed(1)}` : "idle", pumpX + 56, pumpY(p) + 4);
+  }
+  if (!engine) {
+    ctx.fillStyle = css("--muted"); ctx.font = "14px system-ui";
+    ctx.fillText("Press Start to run the simulation.", 16, laneY + 44);
+    return;
+  }
+  // targets
+  const spacing = 22, maxShown = Math.max(1, Math.floor((pumpX - 40) / spacing));
+  const targets = new Map();
+  engine.waiting.forEach((v, i) => {
+    if (i < maxShown) targets.set(v.id, { x: pumpX - 30 - i * spacing, y: laneY, kind: "wait" });
+  });
+  engine.pumpVeh.forEach((v, p) => { if (v) targets.set(v.id, { x: pumpX + 40, y: pumpY(p), kind: "pump" }); });
+  // update sprites
+  for (const [id, tg] of targets) {
+    let sp = sprites.get(id);
+    if (!sp) { sp = { x: tg.kind === "wait" ? Math.max(0, tg.x - 120) : pumpX - 30, y: tg.y }; sprites.set(id, sp); }
+    sp.tx = tg.x; sp.ty = tg.y; sp.kind = tg.kind; sp.leaving = false;
+  }
+  for (const [id, sp] of sprites) {
+    if (!targets.has(id)) {
+      if (sp.kind === "pump" || sp.leaving) { sp.leaving = true; sp.tx = w + 30; sp.ty = sp.y; sp.kind = "leave"; }
+      else { sprites.delete(id); continue; }     // condensed off-screen waiting vehicle
+    }
+    const k = reduceMotion ? 1 : 0.25;
+    sp.x += (sp.tx - sp.x) * k; sp.y += (sp.ty - sp.y) * k;
+    if (sp.kind === "leave" && sp.x > w + 10) { sprites.delete(id); continue; }
+    ctx.fillStyle = sp.kind === "wait" ? css("--car-wait") : css("--car");
+    roundRect(ctx, sp.x - 8, sp.y - 7, 16, 14, 4); ctx.fill();
+  }
+  const hidden = engine.waiting.length - Math.min(engine.waiting.length, maxShown);
+  if (hidden > 0) {
+    ctx.fillStyle = css("--warn"); ctx.font = "600 12px system-ui";
+    ctx.fillText(`+${hidden} more waiting (line condensed)`, 10, laneY + 36);
+  }
+}
+
+function drawChart() {
+  const cv = $("chart"); const { ctx, w, h } = fitCanvas(cv);
+  ctx.clearRect(0, 0, w, h);
+  const p = params(); const key = `${p.lam}|${p.s}`; const nb = NOTEBOOK[key];
+  const L = 64, R = 12, T = 12, B = 36, yMin = 0.01, yMax = 1000;
+  const X = c => L + (c - 0.5) / 4 * (w - L - R);
+  const Y = v => T + (Math.log10(yMax) - Math.log10(Math.max(yMin, Math.min(yMax, v)))) /
+                     (Math.log10(yMax) - Math.log10(yMin)) * (h - T - B);
+  ctx.strokeStyle = css("--line"); ctx.fillStyle = css("--muted"); ctx.font = "11px system-ui"; ctx.lineWidth = 1;
+  for (let e = -2; e <= 3; e++) {
+    const y = Y(Math.pow(10, e)); ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(w - R, y); ctx.stroke();
+    ctx.fillText(e >= 0 ? `${Math.pow(10, e)}` : `${Math.pow(10, e).toFixed(-e)}`, 24, y + 4);
+  }
+  for (let c = 1; c <= 4; c++) ctx.fillText(`${c}`, X(c) - 3, h - B + 16);
+  ctx.fillText("pumps", (w + L) / 2 - 16, h - 4);
+  ctx.save(); ctx.translate(12, h / 2 + 20); ctx.rotate(-Math.PI / 2); ctx.fillText("min (log)", 0, 0); ctx.restore();
+  // target
+  ctx.strokeStyle = css("--warn"); ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.moveTo(L, Y(60)); ctx.lineTo(w - R, Y(60)); ctx.stroke();
+  ctx.setLineDash([]); ctx.fillStyle = css("--warn"); ctx.fillText("60-min target", w - R - 78, Y(60) - 5);
+  // Erlang-C line
+  ctx.strokeStyle = css("--accent"); ctx.fillStyle = css("--accent"); ctx.lineWidth = 2; ctx.beginPath();
+  let started = false;
+  for (let c = 1; c <= 4; c++) {
+    const t = erlangC(p.lam, p.s, c);
+    if (!t) { ctx.save(); ctx.fillStyle = css("--muted"); ctx.fillText("unstable", X(c) - 22, h - B - 6); ctx.restore(); started = false; continue; }
+    if (!started) { ctx.moveTo(X(c), Y(t.wq)); started = true; } else ctx.lineTo(X(c), Y(t.wq));
+  }
+  ctx.stroke();
+  for (let c = 1; c <= 4; c++) { const t = erlangC(p.lam, p.s, c); if (t) { ctx.beginPath(); ctx.arc(X(c), Y(t.wq), 3.5, 0, 7); ctx.fill(); } }
+  // notebook CIs
+  if (nb) {
+    ctx.strokeStyle = css("--amber"); ctx.fillStyle = css("--amber"); ctx.lineWidth = 2;
+    for (const [cs, v] of Object.entries(nb)) {
+      const x = X(+cs) + 9; ctx.beginPath(); ctx.moveTo(x, Y(v[1])); ctx.lineTo(x, Y(v[2])); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x - 4, Y(v[1])); ctx.lineTo(x + 4, Y(v[1])); ctx.moveTo(x - 4, Y(v[2])); ctx.lineTo(x + 4, Y(v[2])); ctx.stroke();
+      ctx.beginPath(); ctx.rect(x - 3, Y(v[0]) - 3, 6, 6); ctx.fill();
+    }
+  }
+  // live marker
+  if (engine && engine.started && runParams && runParams.lam === p.lam && runParams.s === p.s) {
+    const m = engine.waitSum / engine.started; ctx.strokeStyle = css("--ok"); ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(X(engine.c) - 9, Y(m), 5, 0, 7); ctx.stroke();
+  }
+  $("chartNote").textContent = (nb ? "Blue: Erlang-C. Amber: notebook mean with 95% CI (30 runs). " :
+      "Blue: Erlang-C at current λ and s (notebook points appear for λ = 10, 24 or 29.5 and s = 3 or 4). ") +
+      "Green ring: this live run's mean wait so far.";
+}
+
+// ---------------- Reference checks ----------------
+function runChecks() {
+  const out = [];
+  const fixture = [[0, 3], [1, 2], [2, 1]];
+  const cases = [{ pumps: 1, waits: [0, 2, 3], mean: 5 / 3 }, { pumps: 2, waits: [0, 0, 1], mean: 1 / 3 }];
+  let allPass = true;
+  for (const cs of cases) {
+    const e = new QueueEngine(listInputs(fixture), cs.pumps); e.advanceTo(Infinity);
+    const waits = e.vehicles.map(v => v.start - v.arrival);
+    const m = waits.reduce((a, b) => a + b, 0) / waits.length;
+    const pass = JSON.stringify(waits) === JSON.stringify(cs.waits) && Math.abs(m - cs.mean) <= 1e-9;
+    allPass = allPass && pass;
+    console.assert(pass, "Fixture replay mismatch", cs, waits, m);
+    out.push(`<div><span class="${pass ? "pass" : "fail"}">${pass ? "PASS" : "FAIL"}</span> fixture, ${cs.pumps} pump(s): waits [${waits.join(", ")}] min, mean ${m.toFixed(6)} (notebook ${cs.mean.toFixed(6)}, tol 1e-9)</div>`);
+  }
+  // Statistical check against the notebook starter case.
+  const R = 30, warm = 2000, meas = 20000, end = warm + meas, means = [];
+  const t0 = performance.now();
+  for (let r = 0; r < R; r++) {
+    const e = new QueueEngine(poissonInputs(24, 4, 1000 + r, end), 2); e.advanceTo(Infinity);
+    let sum = 0, n = 0;
+    for (const v of e.vehicles) if (v.arrival >= warm && v.arrival < end) { sum += v.start - v.arrival; n++; }
+    means.push(sum / n);
+  }
+  const mean = means.reduce((a, b) => a + b, 0) / R;
+  const sd = Math.sqrt(means.reduce((a, b) => a + (b - mean) ** 2, 0) / (R - 1));
+  const half = 2.045 * sd / Math.sqrt(R);            // t(0.975, 29) = 2.045
+  const nbMean = NOTEBOOK["24|4"]["2"][0], tol = 1.0;
+  const pass2 = Math.abs(mean - nbMean) <= tol;
+  allPass = allPass && pass2;
+  console.assert(pass2, "Starter-case mismatch", mean, nbMean);
+  out.push(`<div><span class="${pass2 ? "pass" : "fail"}">${pass2 ? "PASS" : "FAIL"}</span> starter case (24 veh/h, 4 min, 2 pumps), 30 browser runs: ${mean.toFixed(3)} min [${(mean - half).toFixed(3)}, ${(mean + half).toFixed(3)}] vs notebook ${nbMean.toFixed(3)} min (|diff| ${Math.abs(mean - nbMean).toFixed(3)} ≤ ${tol}); Erlang-C ${erlangC(24, 4, 2).wq.toFixed(3)} min · ${(performance.now() - t0).toFixed(0)} ms</div>`);
+  out.unshift(`<div class="${allPass ? "pass" : "fail"}">${allPass ? "All reference checks passed." : "A reference check failed."}</div>`);
+  $("checks").innerHTML = out.join("");
+}
+
+// ---------------- Wire up ----------------
+for (const k of ["lam", "svc", "pumps", "balk", "speed", "seed"]) ui[k].addEventListener("input", () => { updateLabels(); if (!engine) { updateStats(); drawScene(); } });
+$("start").addEventListener("click", start);
+$("pause").addEventListener("click", pause);
+$("reset").addEventListener("click", reset);
+$("runChecks").addEventListener("click", runChecks);
+window.addEventListener("resize", () => { drawScene(); drawChart(); });
+if ("ResizeObserver" in window) {   // redraw when a canvas first gets a size or changes size
+  new ResizeObserver(() => { drawScene(); drawChart(); }).observe(document.querySelector("main"));
+}
+$("pause").disabled = true;
+updateLabels(); updateStats(); drawScene();
+setTimeout(runChecks, 50);
+if (location.hash === "#peak") {      // optional deep link: start the peak scenario straight away
+  ui.lam.value = 29.5; updateLabels(); start();
+  simTarget = 480;                    // jump 8 simulated hours ahead so the line has formed
+}
+</script>
+</body>
+</html>
