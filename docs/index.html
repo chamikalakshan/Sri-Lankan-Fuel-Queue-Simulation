@@ -173,11 +173,25 @@
   .tag3d { position: absolute; transform: translate(-50%, -100%); pointer-events: none; font: 600 12px Inter, system-ui, sans-serif;
            color: #fff; background: rgba(15, 23, 42, .78); padding: 3px 8px; border-radius: 8px; white-space: nowrap; }
   .tag3d.warn { background: rgba(180, 35, 24, .92); }
+  .tag3d.big { font-size: 14px; padding: 6px 12px; letter-spacing: .04em; }
+  .tag3d.good { background: rgba(21, 122, 60, .92); }
+  .qrpop { position: absolute; transform: translate(-50%, -100%); pointer-events: none; z-index: 2; display: flex; align-items: center; gap: 8px;
+           padding: 6px 10px 6px 6px; border-radius: 10px; background: #fff; color: #0f172a; font: 700 12px Inter, system-ui, sans-serif;
+           box-shadow: 0 6px 16px rgba(0,0,0,.25); border: 2px solid #0b7476; white-space: nowrap; }
+  .qrpop .qr { position: relative; width: 30px; height: 30px; overflow: hidden; border-radius: 4px; }
+  .qrpop .qr svg { width: 30px; height: 30px; display: block; }
+  .qrpop .scanline { position: absolute; left: 0; right: 0; height: 3px; background: #22c55e; box-shadow: 0 0 6px #22c55e; animation: scan 0.8s ease-in-out infinite alternate; }
+  @keyframes scan { from { top: 0; } to { top: 27px; } }
+  @media (prefers-reduced-motion: reduce) { .qrpop .scanline { animation: none; top: 13px; } }
+  .qrpop.ok { border-color: #157a3c; } .qrpop.no { border-color: #b42318; color: #b42318; }
+  .qrpop small { display: block; font-weight: 500; color: #536173; }
   .hud { position: absolute; left: 12px; top: 12px; display: flex; gap: 8px; flex-wrap: wrap; pointer-events: none; z-index: 2; }
   .hud-chip { display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 12px; color: #fff; font-weight: 600; font-size: 0.85rem;
               background: rgba(15, 23, 42, .62); backdrop-filter: blur(8px); border: 1px solid rgba(255, 255, 255, .14); }
   .hud-chip .ico { width: 16px; height: 16px; opacity: .85; }
   .hud-chip b { font-size: 1rem; }
+  .hud-chip.dry { background: rgba(180, 35, 24, .88); }
+  .mini.fuel > i { background: var(--ok); } .mini.fuel.low > i { background: var(--warn); }
   .hint3d { position: absolute; right: 12px; bottom: 12px; z-index: 2; font-size: 0.75rem; color: #fff; padding: 5px 10px; border-radius: 10px;
             background: rgba(15, 23, 42, .55); backdrop-filter: blur(6px); pointer-events: none; }
   .empty-overlay { position: absolute; inset: 0; display: grid; place-items: center; z-index: 3; pointer-events: none; }
@@ -186,7 +200,7 @@
   .empty-overlay p { margin: 0; font-size: 0.88rem; opacity: .9; }
 
   /* ---------- KPI cards ---------- */
-  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding: 0 12px 12px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; padding: 0 12px 12px; }
   @media (max-width: 760px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .kpi { border: 1px solid var(--line); background: var(--surface-2); border-radius: 14px; padding: 12px 14px; min-width: 0; }
   .kpi-k { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 0.78rem; font-weight: 600; }
@@ -325,7 +339,8 @@
           <button class="preset" type="button" data-preset="peak" aria-pressed="false"><strong>Crisis peak</strong><span>29.5 cars/h · 2 pumps</span></button>
           <button class="preset" type="button" data-preset="third" aria-pressed="false"><strong>Add a 3rd pump</strong><span>29.5 cars/h · 3 pumps</span></button>
           <button class="preset" type="button" data-preset="qr" aria-pressed="false"><strong>QR fuel pass</strong><span>3-min service · 2 pumps</span></button>
-          <button class="preset wide" type="button" data-preset="balk" aria-pressed="false"><strong>Drivers give up</strong><span>Peak, but drivers leave if 5+ are waiting</span></button>
+          <button class="preset" type="button" data-preset="balk" aria-pressed="false"><strong>Drivers give up</strong><span>Peak · leave if 5+ waiting</span></button>
+          <button class="preset" type="button" data-preset="shortage" aria-pressed="false"><strong>Fuel shortage</strong><span>QR · 1 tanker a day</span></button>
         </div>
       </div>
 
@@ -359,6 +374,32 @@
           </div>
           <input type="hidden" id="balk" value="off">
           <p class="help">Balking: an arriving driver leaves if every pump is busy and at least this many are already waiting.</p>
+        </div>
+      </div>
+
+      <div class="section">
+        <p class="eyebrow">2022 crisis rules</p>
+        <div class="field">
+          <div class="field-head"><span class="label" id="qrL">QR Fuel Pass check</span></div>
+          <div class="seg" role="radiogroup" aria-labelledby="qrL" data-target="qr">
+            <button type="button" role="radio" data-v="off">Off</button><button type="button" role="radio" data-v="on">On</button>
+          </div>
+          <input type="hidden" id="qr" value="off">
+          <p class="help">Each driver's QR code is scanned (20–30 s, part of the time at the pump).</p>
+        </div>
+        <div class="field" id="refuseField" hidden>
+          <div class="field-head"><label for="refuse">Refused after the scan</label><span class="pill num" id="refuseV"></span></div>
+          <input id="refuse" type="range" min="0" max="50" step="5" value="10" aria-describedby="refuseH">
+          <p class="help" id="refuseH">Drivers whose weekly quota is already used up: they leave after the scan without fuel.</p>
+        </div>
+        <div class="field">
+          <div class="field-head"><span class="label" id="tankerL">Fuel supply</span></div>
+          <div class="seg" role="radiogroup" aria-labelledby="tankerL" data-target="tanker">
+            <button type="button" role="radio" data-v="off">Unlimited</button><button type="button" role="radio" data-v="12">12 h</button>
+            <button type="button" role="radio" data-v="24">24 h</button><button type="button" role="radio" data-v="48">48 h</button>
+          </div>
+          <input type="hidden" id="tanker" value="off">
+          <p class="help" id="tankerH">A 6,600 L tanker arrives every 12, 24 or 48 hours on average (13,600 L tank, 10 L per fill). When the tank is dry the pumps stop and drivers keep waiting.</p>
         </div>
       </div>
 
@@ -408,6 +449,7 @@
         <div class="hud" aria-hidden="true">
           <div class="hud-chip"><svg class="ico"><use href="#i-clock"/></svg><span>Clock</span><b class="num" id="hudTime">0.0 h</b></div>
           <div class="hud-chip"><svg class="ico"><use href="#i-car"/></svg><span>Waiting</span><b class="num" id="hudWait">0</b></div>
+          <div class="hud-chip" id="hudFuel" hidden><svg class="ico"><use href="#i-fuel"/></svg><span>Tank</span><b class="num" id="hudFuelV">—</b></div>
         </div>
         <div id="scene3d" hidden role="img" aria-label="3D Sri Lankan fuel station: cars and tuk-tuks queue in a snaking line and drive to the pumps"></div>
         <canvas id="scene" height="300" role="img" aria-label="Animated queue: vehicles wait in a line and move to pumps"></canvas>
@@ -423,7 +465,8 @@
         <div class="kpi"><div class="kpi-k"><svg class="ico"><use href="#i-car"/></svg>Waiting now</div><div class="kpi-v num" id="sWait">0</div><div class="kpi-s">vehicles in the line</div></div>
         <div class="kpi"><div class="kpi-k"><svg class="ico"><use href="#i-timer"/></svg>Average wait so far</div><div class="kpi-v num" id="sMeanW">—</div><div class="mini" id="waitBar"><i></i></div><div class="kpi-s" id="sMeanN">target: under 60 min</div></div>
         <div class="kpi"><div class="kpi-k"><svg class="ico"><use href="#i-fuel"/></svg>Pumps busy</div><div class="kpi-v num" id="sBusy">0 / 2</div><div class="dots" id="pumpDots" aria-hidden="true"></div><div class="kpi-s" id="sUtil">busy 0% of the time</div></div>
-        <div class="kpi"><div class="kpi-k"><svg class="ico"><use href="#i-exit"/></svg>Drivers gave up</div><div class="kpi-v num" id="sBalk">0</div><div class="kpi-s" id="sBalkS">balking off</div></div>
+        <div class="kpi"><div class="kpi-k"><svg class="ico"><use href="#i-exit"/></svg>Turned away</div><div class="kpi-v num" id="sBalk">0</div><div class="kpi-s" id="sBalkS">nobody turned away</div></div>
+        <div class="kpi" id="fuelKpi" hidden><div class="kpi-k"><svg class="ico"><use href="#i-fuel"/></svg>Fuel in tank</div><div class="kpi-v num" id="sFuel">—</div><div class="mini" id="fuelBar"><i></i></div><div class="kpi-s" id="sFuelS">—</div></div>
       </div>
     </section>
 
@@ -459,6 +502,8 @@
         <p>Vehicles arrive at random (exponential gaps averaging 60/λ minutes) and join one shared first-come, first-served line. The driver at the front takes the lowest-numbered free pump, and pump time is exponential with mean s minutes. This is the M/M/c queue. The engine is a next-event simulation: the clock jumps from one arrival or pump completion to the next. At a shared moment it frees finished pumps, then serves drivers already waiting, then adds new arrivals, exactly like the companion notebook.</p>
         <h4>Reading the results</h4>
         <p><b>Average wait so far</b> is the average time from arrival to reaching a pump for drivers served so far in this live run. It includes the empty start, so it is noisy. The <b>verdict</b> uses the Erlang-C formula, which gives the exact long-run average for these settings. When the workload is 100% or more there is no long-run average: the line grows without limit. The chart compares 1–4 pumps; where your settings match the notebook grid (λ = 10, 24 or 29.5; s = 3 or 4) it also shows the notebook's 30-run means with 95% confidence intervals.</p>
+        <h4>2022 crisis rules (extension)</h4>
+        <p><b>QR Fuel Pass check:</b> each driver's QR code is scanned (20–30 s, counted inside the time at the pump). A chosen share of drivers have already used their weekly quota; they are refused and leave after the scan, holding the pump only briefly. <b>Fuel supply:</b> the station has a 13,600 L tank and a 6,600 L tanker arrives every 12, 24 or 48 hours on average (each gap is random, between half and one-and-a-half times the average). Each fill is 10 L. When the tank is dry, a "No petrol" banner appears, the pumps stop and drivers keep waiting until the tanker refills the tank. These rules have no exact formula, so the verdict runs 8 short browser simulations for each pump count and reports the mean wait with a 95% confidence interval. If tankers bring less fuel than drivers need, it reports that the line grows without limit. The notebook (Cells 14–15) checks the same model against a hand-traced example and the Pollaczek–Khinchine formula. All values are assumptions for illustration.</p>
         <h4>The 3D view</h4>
         <p>Cars and tuk-tuks arrive on the road, wait in a snaking line and drive to the first free pump; a green ring shows refuelling progress. With balking on, drivers who see a long line drive past. The scene sits in a Sri Lankan landscape with coconut palms, paddy fields and hill country. The 3D view needs WebGL and an internet connection for three.js. Without them the page shows a 2D view of the same engine, and the animation never changes the results.</p>
         <h4>Consistency with the notebook</h4>
@@ -513,63 +558,98 @@ function expMinutes(rng, ratePerMin) {        // inverse transform: T = -ln(1-U)
   while (u === 0) u = rng();
   return -Math.log1p(-u) / ratePerMin;
 }
-function poissonInputs(lamPerHour, svcMeanMin, seed, endMin) {
-  // Yields [arrivalMin, serviceMin] pairs, like vehicle_inputs() in the notebook.
+const SCAN_MIN = [20 / 60, 30 / 60];   // QR scan: uniform 20-30 s, part of the pump time
+const FILL_L = 10;                     // litres in one normal fill (assumed)
+const TANK = { capacity: 13600, start: 6600, tankerL: 6600 };   // assumed small-station tank
+function poissonInputs(lamPerHour, svcMeanMin, seed, endMin, refuseProb = null) {
+  // Records [arrivalMin, pumpMin, litres, scanMin], like vehicle_inputs() / qr_vehicle_inputs() in the notebook.
+  // With refuseProb set (QR Fuel Pass on): every driver is scanned for 20-30 s; with that probability the
+  // weekly quota is used up, so the driver leaves after the scan and buys nothing.
   const arrRng = mulberry32(seed * 2 + 1), svcRng = mulberry32(seed * 2 + 2);
-  const rate = lamPerHour / 60, mu = 1 / svcMeanMin;
+  const rate = lamPerHour / 60, scanMean = (SCAN_MIN[0] + SCAN_MIN[1]) / 2;
   let t = expMinutes(arrRng, rate);
   return function next() {
     if (t >= endMin) return null;
-    const pair = [t, expMinutes(svcRng, mu)];
+    let rec;
+    if (refuseProb === null) rec = [t, expMinutes(svcRng, 1 / svcMeanMin), FILL_L, 0];
+    else {
+      const scan = SCAN_MIN[0] + (SCAN_MIN[1] - SCAN_MIN[0]) * svcRng();
+      const refused = svcRng() < refuseProb;
+      const refuel = expMinutes(svcRng, 1 / (svcMeanMin - scanMean));
+      rec = refused ? [t, scan, 0, scan] : [t, scan + refuel, FILL_L, scan];
+    }
     t += expMinutes(arrRng, rate);
-    return pair;
+    return rec;
   };
 }
 function listInputs(pairs) { let i = 0; return () => (i < pairs.length ? pairs[i++] : null); }
+function tankerDeliveries(meanEveryH, litres, seed) {
+  // Tanker arrivals: gaps uniform between 0.5 and 1.5 times the mean interval (as in the notebook).
+  const rng = mulberry32(seed * 2 + 7); let t = 0;
+  return () => { t += meanEveryH * 60 * (0.5 + rng()); return [t, litres]; };
+}
 
 // ---------------- Next-event engine (same rules as the notebook's simulate_queue) ----------------
 class QueueEngine {
-  constructor(nextPair, pumps, balkK = null) {
-    this.nextPair = nextPair; this.c = pumps; this.K = balkK;
+  // fuel: null (fuel never runs out) or {capacity, level, fill, nextDelivery: () => [timeMin, litres]}.
+  constructor(nextPair, pumps, balkK = null, fuel = null) {
+    this.nextPair = nextPair; this.c = pumps; this.K = balkK; this.fuel = fuel;
     this.clock = 0; this.waiting = []; this.pumpVeh = Array(pumps).fill(null);
     this.pumpFree = Array(pumps).fill(Infinity); this.vehicles = [];
-    this.completed = 0; this.balked = 0; this.waitSum = 0; this.started = 0;
-    this.queueArea = 0; this.busyArea = 0; this.lastT = 0;
+    this.completed = 0; this.balked = 0; this.refused = 0; this.waitSum = 0; this.started = 0;
+    this.queueArea = 0; this.busyArea = 0; this.dryArea = 0; this.lastT = 0;
+    if (fuel) { this.startLevel = fuel.level; this.delivered = 0; this.sold = 0; this.deliveries = 0; this.delivery = fuel.nextDelivery(); }
     this.next = this.read();
   }
   read() {
     const p = this.nextPair();
     if (!p) return null;
-    return { id: this.vehicles.length + 1, arrival: p[0], service: p[1], start: null, departure: null, pump: null, balked: false };
+    return { id: this.vehicles.length + 1, arrival: p[0], service: p[1], litres: p.length > 2 ? p[2] : FILL_L,
+             scan: p[3] || 0, start: null, departure: null, pump: null, balked: false };
   }
   busyCount() { return this.pumpVeh.filter(v => v !== null).length; }
+  open() { return !this.fuel || this.fuel.level >= this.fuel.fill; }    // pumps close below one fill
+  pending() { return this.next || this.waiting.length || this.busyCount(); }
   nextEventTime() {
-    return Math.min(this.next ? this.next.arrival : Infinity, Math.min(...this.pumpFree));
+    const tanker = this.fuel && this.pending() ? this.delivery[0] : Infinity;   // tankers matter only while drivers remain
+    return Math.min(this.next ? this.next.arrival : Infinity, Math.min(...this.pumpFree), tanker);
   }
   dispatch() {
-    for (let p = 0; p < this.c && this.waiting.length; p++) {
+    for (let p = 0; p < this.c && this.waiting.length && this.open(); p++) {
       if (this.pumpVeh[p] === null) {
         const v = this.waiting.shift();
         v.start = this.clock; v.pump = p;
         this.pumpVeh[p] = v; this.pumpFree[p] = this.clock + v.service;
         this.waitSum += v.start - v.arrival; this.started++;
+        if (v.litres === 0 && v.scan > 0) this.refused++;
+        if (this.fuel) { this.fuel.level -= v.litres; this.sold += v.litres; }   // litres sold when service starts
       }
     }
+  }
+  accumulate(t) {                            // time-weighted totals between events
+    const dt = t - this.lastT;
+    this.queueArea += this.waiting.length * dt;
+    this.busyArea += this.busyCount() * dt;
+    if (!this.open()) this.dryArea += dt;
+    this.lastT = t;
   }
   step() {                                   // process every event at the next event time
     const t = this.nextEventTime();
     if (t === Infinity) return false;
-    this.queueArea += this.waiting.length * (t - this.lastT);
-    this.busyArea += this.busyCount() * (t - this.lastT);
-    this.clock = t; this.lastT = t;
+    this.accumulate(t); this.clock = t;
     for (let p = 0; p < this.c; p++) {     // 1. releases, in pump order
       if (this.pumpFree[p] === t) {
         const v = this.pumpVeh[p];
         v.departure = t; this.pumpVeh[p] = null; this.pumpFree[p] = Infinity; this.completed++;
       }
     }
-    this.dispatch();                         // 2. drivers already waiting go first
-    while (this.next && this.next.arrival === t) {   // 3. arrivals in input order
+    while (this.fuel && this.delivery[0] === t) {   // 2. a tanker refills the tank (up to capacity)
+      const added = Math.min(this.delivery[1], this.fuel.capacity - this.fuel.level);
+      this.fuel.level += added; this.delivered += added; this.deliveries++;
+      this.delivery = this.fuel.nextDelivery();
+    }
+    this.dispatch();                         // 3. drivers already waiting go first
+    while (this.next && this.next.arrival === t) {   // 4. arrivals in input order
       const v = this.next; this.vehicles.push(v);
       const allBusy = this.busyCount() === this.c;
       if (this.K !== null && allBusy && this.waiting.length >= this.K) { v.balked = true; this.balked++; }
@@ -578,6 +658,7 @@ class QueueEngine {
     }
     console.assert(this.vehicles.length === this.waiting.length + this.busyCount() + this.completed + this.balked,
                    "conservation failed");
+    if (this.fuel) console.assert(Math.abs(this.startLevel + this.delivered - this.sold - this.fuel.level) < 1e-6, "litres not conserved");
     return true;
   }
   advanceTo(target, maxEvents = Infinity) {  // returns false if the event budget ran out
@@ -588,11 +669,7 @@ class QueueEngine {
       if (n++ >= maxEvents) return false;
       this.step();
     }
-    if (target !== Infinity) {
-      this.queueArea += this.waiting.length * (target - this.lastT);
-      this.busyArea += this.busyCount() * (target - this.lastT);
-      this.lastT = target; this.clock = target;
-    }
+    if (target !== Infinity) { this.accumulate(target); this.clock = target; }
     return true;
   }
 }
@@ -625,7 +702,8 @@ const NOTEBOOK = {"10|4": {"1": [7.683, 7.371, 7.996, 1.274], "2": [0.495, 0.471
 
 // ---------------- UI state ----------------
 const $ = id => document.getElementById(id);
-const ui = { lam: $("lam"), svc: $("svc"), pumps: $("pumps"), balk: $("balk"), speed: $("speed"), seed: $("seed") };
+const ui = { lam: $("lam"), svc: $("svc"), pumps: $("pumps"), balk: $("balk"), speed: $("speed"), seed: $("seed"),
+             qr: $("qr"), refuse: $("refuse"), tanker: $("tanker") };
 let engine = null, running = false, rafId = null, lastWall = null, simTarget = 0, runParams = null;
 const sprites = new Map();     // vehicle id -> {x, y, state} (2D fallback view)
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -636,13 +714,22 @@ const PRESETS = {
   starter: { lam: 24, s: 4, c: 2, K: "off", name: "Busy day" },
   peak:    { lam: 29.5, s: 4, c: 2, K: "off", name: "Crisis peak" },
   third:   { lam: 29.5, s: 4, c: 3, K: "off", name: "Add a 3rd pump" },
-  qr:      { lam: 29.5, s: 3, c: 2, K: "off", name: "QR fuel pass" },
+  qr:      { lam: 29.5, s: 3, c: 2, K: "off", qr: "on", refuse: 10, name: "QR fuel pass" },
   balk:    { lam: 29.5, s: 4, c: 2, K: "5", name: "Drivers give up" },
+  shortage: { lam: 29.5, s: 3, c: 2, K: "off", qr: "on", refuse: 10, tanker: "24", name: "Fuel shortage" },
 };
+for (const q of Object.values(PRESETS)) { q.qr = q.qr || "off"; q.refuse = q.refuse ?? 10; q.tanker = q.tanker || "off"; }
 
 function params() {
   return { lam: +ui.lam.value, s: +ui.svc.value, c: +ui.pumps.value,
-           K: ui.balk.value === "off" ? null : +ui.balk.value, seed: Math.max(0, Math.floor(+ui.seed.value || 0)) };
+           K: ui.balk.value === "off" ? null : +ui.balk.value, seed: Math.max(0, Math.floor(+ui.seed.value || 0)),
+           q: ui.qr.value === "on" ? +ui.refuse.value / 100 : null,          // null = no QR check
+           tankerH: ui.tanker.value === "off" ? null : +ui.tanker.value };  // null = fuel never runs out
+}
+const crisisMode = p => p.q !== null || p.tankerH !== null;
+const SCAN_MEAN = (SCAN_MIN[0] + SCAN_MIN[1]) / 2;
+function supplyRatio(p) {            // litres delivered per hour / litres demanded per hour
+  return p.tankerH === null ? Infinity : (TANK.tankerL / p.tankerH) / (p.lam * (1 - (p.q || 0)) * FILL_L);
 }
 function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
 const fmtMin = x => (x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2));
@@ -700,16 +787,24 @@ function updateLabels() {
   else if (rho < 1) { st.className = "badge amber"; st.innerHTML = icon("alert") + "Near capacity"; $("rhoMsg").textContent = `Pumps are busy ${Math.round(rho * 100)}% of the time; random bursts build long lines.`; }
   else { st.className = "badge warn"; st.innerHTML = icon("x") + "Overloaded";
          $("rhoMsg").textContent = p.K === null ? "More cars arrive than the pumps can serve: the line grows without limit." : "More cars arrive than the pumps can serve; only drivers giving up keeps the line finite."; }
+  $("refuseField").hidden = p.q === null;
+  $("refuseV").textContent = `${ui.refuse.value}%`;
+  $("tankerH").textContent = p.tankerH === null
+    ? "Unlimited: fuel never runs out (the core model)."
+    : `A 6,600 L tanker every ${p.tankerH} h on average (13,600 L tank, 10 L per fill). Supply covers ${Math.round(supplyRatio(p) * 100)}% of demand${supplyRatio(p) <= 1 ? ", so the tank keeps running dry" : ""}. When dry, pumps stop and drivers keep waiting.`;
   updateVerdict(p);
   document.querySelectorAll(".preset").forEach(b => {
     const q = PRESETS[b.dataset.preset];
-    b.setAttribute("aria-pressed", String(q.lam === p.lam && q.s === p.s && q.c === p.c && q.K === ui.balk.value));
+    b.setAttribute("aria-pressed", String(q.lam === p.lam && q.s === p.s && q.c === p.c && q.K === ui.balk.value &&
+      q.qr === ui.qr.value && q.tanker === ui.tanker.value && (q.qr === "off" || +q.refuse === +ui.refuse.value)));
   });
   drawChart();
 }
 
 const pct = x => (x < 0.01 && x > 0 ? "<1" : Math.round(x * 100));
 function updateVerdict(p) {
+  if (crisisMode(p)) { scheduleCrisisVerdict(p); return; }
+  crisisToken++;                       // cancel any crisis estimate still running
   const t = longRun(p.lam, p.s, p.c, p.K), v = $("verdict");
   let cls, ico, title, text;
   if (!t) { cls = "bad"; ico = "x"; title = "No long-run answer: the line keeps growing";
@@ -744,6 +839,86 @@ function updateVerdict(p) {
   $("rec").innerHTML = `<b>${best ? `Smallest number of pumps that ${rule}: ${best}.` : "Even 4 pumps are not enough at these settings."}</b>${chips}`;
 }
 
+// ---------------- Crisis rules: no exact formula, so estimate with quick browser runs ----------------
+let crisisToken = 0;
+const T975 = { 7: 2.365, 11: 2.201 };          // Student-t quantiles for 8 and 12 runs
+function crisisRun(p, c, seed) {
+  const fuel = p.tankerH === null ? null : { capacity: TANK.capacity, level: TANK.start, fill: FILL_L,
+                                             nextDelivery: tankerDeliveries(p.tankerH, TANK.tankerL, seed) };
+  const warm = fuel ? 3 * 1440 : 2000, meas = fuel ? 15 * 1440 : 20000, end = warm + meas;
+  const e = new QueueEngine(poissonInputs(p.lam, p.s, seed, end, p.q), c, p.K, fuel);
+  e.advanceTo(warm); const dry0 = e.dryArea;
+  e.advanceTo(end); const dry1 = e.dryArea;
+  e.advanceTo(Infinity);                       // drain: finish every driver who arrived before the end
+  let sum = 0, n = 0, offered = 0, refused = 0, balked = 0;
+  for (const v of e.vehicles) {
+    if (v.arrival < warm || v.arrival >= end) continue;
+    offered++;
+    if (v.balked) { balked++; continue; }
+    sum += v.start - v.arrival; n++;
+    if (v.litres === 0 && v.scan > 0) refused++;
+  }
+  return { wait: n ? sum / n : 0, refused: offered ? refused / offered : 0, balked: offered ? balked / offered : 0, dry: (dry1 - dry0) / meas };
+}
+function crisisEstimate(p, c, R = 8) {
+  if (supplyRatio(p) <= 1) return { unstable: "fuel" };
+  const meanPump = p.q === null ? p.s : SCAN_MEAN + (1 - p.q) * (p.s - SCAN_MEAN);
+  if (p.K === null && p.lam * meanPump / (60 * c) >= 1) return { unstable: "pumps" };
+  const runs = [...Array(R)].map((_, r) => crisisRun(p, c, 9000 + r));
+  const m = key => runs.reduce((a, x) => a + x[key], 0) / R;
+  const w = m("wait"), sd = Math.sqrt(runs.reduce((a, x) => a + (x.wait - w) ** 2, 0) / (R - 1));
+  const half = T975[R - 1] * sd / Math.sqrt(R);
+  return { wait: w, low: w - half, high: w + half, refused: m("refused"), balked: m("balked"), dry: m("dry"), R };
+}
+function scheduleCrisisVerdict(p) {
+  const token = ++crisisToken, v = $("verdict");
+  v.className = "card verdict amber"; $("verdictIco").innerHTML = '<use href="#i-timer"/>';
+  $("verdictTitle").textContent = "Estimating with quick simulations…";
+  $("verdictText").textContent = "The QR check and fuel supply have no exact formula, so the page runs short simulations for 1–4 pumps.";
+  $("sTarget").textContent = "…"; $("sTargetS").textContent = "browser estimate";
+  $("rec").innerHTML = "";
+  const results = {};
+  const next = c => {
+    if (token !== crisisToken) return;           // settings changed again: drop this estimate
+    results[c] = crisisEstimate(p, c);
+    if (c < 4) setTimeout(() => next(c + 1), 0); else renderCrisisVerdict(p, results);
+  };
+  setTimeout(() => next(1), 30);
+}
+function renderCrisisVerdict(p, results) {
+  const r = results[p.c], v = $("verdict");
+  let cls, ico, title, text;
+  if (r.unstable === "fuel") {
+    cls = "bad"; ico = "x"; title = "No long-run answer: the fuel runs out";
+    text = `Tankers bring ${Math.round(TANK.tankerL * 24 / p.tankerH).toLocaleString()} L a day, but drivers need ${Math.round(p.lam * 24 * (1 - (p.q || 0)) * FILL_L).toLocaleString()} L (supply covers ${Math.round(supplyRatio(p) * 100)}%). The tank keeps running dry and the line grows without limit.`;
+  } else if (r.unstable === "pumps") {
+    cls = "bad"; ico = "x"; title = "No long-run answer: the line keeps growing";
+    text = `${p.c} pump${p.c > 1 ? "s" : ""} cannot keep up with ${p.lam} cars/h at these pump times.`;
+  } else {
+    const facts = [];
+    if (p.q !== null) facts.push(`${pct(r.refused)}% are refused after the QR scan`);
+    if (p.K !== null) facts.push(`${pct(r.balked)}% give up on arrival`);
+    if (p.tankerH !== null) facts.push(`the tank is dry ${r.dry < 0.001 ? "almost never" : `${(100 * r.dry).toFixed(1)}% of the time`}`);
+    if (r.high < TARGET) { cls = "ok"; ico = "check"; title = "Meets the 1-hour target"; }
+    else if (r.low > TARGET) { cls = "bad"; ico = "alert"; title = "Misses the 1-hour target"; }
+    else { cls = "amber"; ico = "alert"; title = "Too close to call: the estimate crosses 60 minutes"; }
+    text = `Average wait ${fmtWait(Math.max(0, r.wait))} (95% CI ${fmtMin(Math.max(0, r.low))}–${fmtMin(r.high)} min, ${r.R} runs)` + (facts.length ? `; ${facts.join(", ")}.` : ".");
+  }
+  v.className = `card verdict ${cls}`;
+  $("verdictIco").innerHTML = `<use href="#i-${ico}"/>`;
+  $("verdictTitle").textContent = title; $("verdictText").textContent = text;
+  $("sTarget").textContent = r.unstable ? "∞" : fmtWait(Math.max(0, r.wait));
+  $("sTargetS").textContent = r.unstable ? "no steady state" : "average wait (browser simulation estimate)";
+  let best = null;
+  const chips = [1, 2, 3, 4].map(c => {
+    const x = results[c], good = !x.unstable && x.high < TARGET && (p.K === null || x.balked < 0.05);
+    if (good && best === null) best = c;
+    const label = x.unstable ? (x.unstable === "fuel" ? "fuel runs out" : "grows forever") : fmtWait(Math.max(0, x.wait));
+    return `<span class="pumpchip ${good ? "good" : "bad"}">${icon(good ? "check" : "x")}${c} pump${c > 1 ? "s" : ""}: ${label}</span>`;
+  }).join("");
+  $("rec").innerHTML = `<b>${best ? `Smallest number of pumps that meets the target: ${best}.` : "No pump count meets the target at these settings."}</b>${chips}`;
+}
+
 function onSettingsChanged() {
   updateLabels();
   if (engine) {
@@ -757,6 +932,7 @@ function onSettingsChanged() {
 function applyPreset(key) {
   const q = PRESETS[key];
   ui.lam.value = q.lam; ui.svc.value = q.s; ui.pumps.value = q.c; ui.balk.value = q.K;
+  ui.qr.value = q.qr; ui.refuse.value = q.refuse; ui.tanker.value = q.tanker;
   syncSegments(); updateLabels();
   reset(true); start();
   toast(`Scenario loaded: ${q.name}`);
@@ -765,7 +941,10 @@ function applyPreset(key) {
 // ---------------- Run control ----------------
 function newEngine() {
   runParams = params();
-  engine = new QueueEngine(poissonInputs(runParams.lam, runParams.s, runParams.seed, Infinity), runParams.c, runParams.K);
+  const p = runParams;
+  const fuel = p.tankerH === null ? null : { capacity: TANK.capacity, level: TANK.start, fill: FILL_L,
+                                             nextDelivery: tankerDeliveries(p.tankerH, TANK.tankerL, p.seed) };
+  engine = new QueueEngine(poissonInputs(p.lam, p.s, p.seed, Infinity, p.q), p.c, p.K, fuel);
   simTarget = 0; sprites.clear();
 }
 function setPlayUI() {
@@ -811,7 +990,12 @@ function updateStats() {
     $("sWait").textContent = "0"; $("sBusy").textContent = `0 / ${c}`; $("sUtil").textContent = "busy 0% of the time";
     $("sMeanW").textContent = "—"; $("sMeanN").textContent = "target: under 60 min";
     $("waitBar").firstElementChild.style.width = "0%"; $("waitBar").classList.remove("over");
-    $("sBalk").textContent = "0"; $("sBalkS").textContent = ui.balk.value === "off" ? "balking off" : `leave if ${ui.balk.value}+ waiting`;
+    $("sBalk").textContent = "0"; $("sBalkS").textContent = "nobody turned away";
+    $("fuelKpi").hidden = $("hudFuel").hidden = ui.tanker.value === "off";
+    $("sFuel").textContent = ui.tanker.value === "off" ? "—" : `${TANK.start.toLocaleString()} L`;
+    $("sFuelS").textContent = "tank at the start"; $("fuelBar").className = "mini fuel";
+    $("fuelBar").firstElementChild.style.width = `${100 * TANK.start / TANK.capacity}%`;
+    $("hudFuelV").textContent = `${TANK.start.toLocaleString()} L`; $("hudFuel").classList.remove("dry");
     return;
   }
   const t = engine.clock, meanW = engine.started ? engine.waitSum / engine.started : null;
@@ -824,9 +1008,22 @@ function updateStats() {
   $("sMeanN").textContent = `${engine.started} drivers served · avg queue ${t > 0 ? (engine.queueArea / t).toFixed(1) : "0"}`;
   $("waitBar").firstElementChild.style.width = `${Math.min(100, (meanW || 0) / TARGET * 100)}%`;
   $("waitBar").classList.toggle("over", (meanW || 0) >= TARGET);
-  $("sBalk").textContent = engine.balked;
-  const offered = engine.vehicles.length;
-  $("sBalkS").textContent = engine.K === null ? "balking off" : `${offered ? (100 * engine.balked / offered).toFixed(1) : "0.0"}% of arrivals`;
+  $("sBalk").textContent = engine.balked + engine.refused;
+  const parts = [];
+  if (engine.K !== null) parts.push(`${engine.balked} gave up`);
+  if (runParams.q !== null) parts.push(`${engine.refused} refused (quota)`);
+  $("sBalkS").textContent = parts.length ? parts.join(" · ") : "nobody turned away";
+  const f = engine.fuel;
+  $("fuelKpi").hidden = $("hudFuel").hidden = !f;
+  if (f) {
+    const dry = !engine.open();
+    $("sFuel").innerHTML = dry ? "Empty" : `${Math.round(f.level).toLocaleString()}<small>L</small>`;
+    $("sFuelS").textContent = `${engine.deliveries} tanker${engine.deliveries === 1 ? "" : "s"} · dry ${t > 0 ? Math.round(100 * engine.dryArea / t) : 0}% of the time`;
+    $("fuelBar").firstElementChild.style.width = `${100 * f.level / f.capacity}%`;
+    $("fuelBar").className = `mini fuel${f.level < 1000 ? " low" : ""}`;
+    $("hudFuelV").textContent = dry ? "NO PETROL" : `${Math.round(f.level).toLocaleString()} L`;
+    $("hudFuel").classList.toggle("dry", dry);
+  }
   const now = performance.now();
   if (now - lastChartDraw > 500) { lastChartDraw = now; drawChart(); }   // keep the live marker fresh
 }
@@ -944,7 +1141,7 @@ function drawChart() {
     const m = engine.waitSum / engine.started; ctx.strokeStyle = css("--ok"); ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(X(engine.c) - 9, Y(m), 5, 0, 7); ctx.stroke();
   }
-  $("chartNote").textContent = p.K !== null ? `With balking at ${p.K}+ waiting, the line shows the exact average wait of drivers who join (M/M/c with a finite line).` : nb ? `Notebook results available for λ = ${p.lam}, s = ${p.s}.` :
+  $("chartNote").textContent = crisisMode(p) ? "This chart shows the model without the QR check and fuel limits; the verdict above uses browser simulations of the full crisis rules." : p.K !== null ? `With balking at ${p.K}+ waiting, the line shows the exact average wait of drivers who join (M/M/c with a finite line).` : nb ? `Notebook results available for λ = ${p.lam}, s = ${p.s}.` :
       "Notebook results appear for λ = 10, 24 or 29.5 and s = 3 or 4; the line shows Erlang-C for your settings.";
 }
 
@@ -990,6 +1187,17 @@ function runChecks() {
   console.assert(pass3, "Balking formula mismatch");
   items.push({ pass: pass3, title: `${pass3 ? "PASS" : "FAIL"} · Balking formula (K = 5) vs notebook`,
                text: nbBalk.map(([l, s, c, pb, wq]) => { const r = balkingTargets(l, s, c, 5); return `c=${c}, s=${s}: P(leave) ${r.pBalk.toFixed(4)} (nb ${pb}), wait ${r.wq.toFixed(3)} (nb ${wq})`; }).join(" · ") + "; tolerance = notebook rounding." });
+  // Check 4: the hand-traced fuel example from notebook Cell 14 (10 L in the tank, a 20 L tanker at minute 5).
+  const deliveries = [[5, 20]]; let di = 0;
+  const fe = new QueueEngine(listInputs([[0, 3, 10, 0], [1, 2, 10, 0], [2, 1, 10, 0]]), 1, null,
+                             { capacity: 100, level: 10, fill: 10, nextDelivery: () => deliveries[di++] || [Infinity, 0] });
+  fe.advanceTo(Infinity);
+  const fWaits = fe.vehicles.map(v => v.start - v.arrival);
+  const pass4 = JSON.stringify(fWaits) === "[0,4,5]" && fe.sold === 30 && fe.delivered === 20;
+  allPass = allPass && pass4;
+  console.assert(pass4, "Fuel fixture mismatch", fWaits);
+  items.push({ pass: pass4, title: `${pass4 ? "PASS" : "FAIL"} · Fuel example (tanker at minute 5) vs notebook`,
+               text: `Waits [${fWaits.join(", ")}] min (notebook [0, 4, 5]); sold ${fe.sold} L = 10 L start + ${fe.delivered} L delivered.` });
   $("checks").innerHTML =
     `<div class="${allPass ? "summary-ok" : "summary-bad"}">${icon(allPass ? "shield" : "alert")}${allPass ? "All reference checks passed." : "A reference check failed."}</div>` +
     `<div class="checks">${items.map(it => `<div class="check ${it.pass ? "pass" : "fail"}">${icon(it.pass ? "check" : "x")}<div><b>${it.title}</b><span>${it.text}</span></div></div>`).join("")}</div>`;
@@ -1066,6 +1274,8 @@ ui.svc.addEventListener("input", () => { updateLabels(); });
 ui.lam.addEventListener("change", onSettingsChanged);
 ui.svc.addEventListener("change", onSettingsChanged);
 ui.seed.addEventListener("change", onSettingsChanged);
+ui.refuse.addEventListener("input", () => { $("refuseV").textContent = `${ui.refuse.value}%`; });
+ui.refuse.addEventListener("change", onSettingsChanged);
 document.querySelectorAll(".preset").forEach(b => b.addEventListener("click", () => applyPreset(b.dataset.preset)));
 $("start").addEventListener("click", start);
 $("pause").addEventListener("click", pause);
@@ -1085,7 +1295,7 @@ if ("ResizeObserver" in window) {   // redraw when a canvas first gets a size or
 }
 // Read-only view of the simulation for the 3D renderer (it never changes the engine).
 window.sim = {
-  get engine() { return engine; }, get running() { return running; },
+  get engine() { return engine; }, get running() { return running; }, get runParams() { return runParams; },
   pumps: () => (engine ? engine.c : +ui.pumps.value), reduceMotion, css,
 };
 syncSegments(); applyTheme(currentTheme()); updateLabels(); updateStats(); setPlayUI(); drawScene();
@@ -1349,14 +1559,15 @@ if (window.SIGN_IMAGES) {
 function drawSign() {
   const g = signCanvas.getContext("2d"), e = sim.engine;
   g.fillStyle = "#1b2430"; g.fillRect(0, 0, 512, 640);
-  g.fillStyle = "#c8102e"; g.fillRect(0, 0, 512, 120);
+  const dry = e && e.fuel && !e.open();
+  g.fillStyle = dry ? "#ff2d2d" : "#c8102e"; g.fillRect(0, 0, 512, 120);
   g.fillStyle = "#fff"; g.font = "bold 64px Inter, system-ui, sans-serif"; g.textAlign = "center";
-  g.fillText("LIVE QUEUE", 256, 84);
+  g.fillText(dry ? "NO PETROL" : "LIVE QUEUE", 256, 84);
   g.fillStyle = "#0b1118"; g.fillRect(30, 150, 452, 450);
   g.textAlign = "left"; g.fillStyle = "#9fe7e0"; g.font = "36px system-ui, sans-serif";
   const rows = e ? [["Waiting", `${e.waiting.length}`], ["Pumps busy", `${e.busyCount()}/${e.c}`],
                     ["Mean wait", e.started ? `${(e.waitSum / e.started).toFixed(1)} min` : "—"],
-                    ["Clock", `${(e.clock / 60).toFixed(1)} h`]]
+                    e.fuel ? ["Fuel", `${Math.round(e.fuel.level).toLocaleString()} L`] : ["Clock", `${(e.clock / 60).toFixed(1)} h`]]
                  : [["Status", "idle"], ["Press", "Start"], ["", ""], ["", ""]];
   rows.forEach(([k, v], i) => {
     g.fillStyle = "#9fe7e0"; g.fillText(k, 56, 225 + i * 105);
@@ -1537,7 +1748,7 @@ function setPath(car, pts) {
 function sync() {
   const e = sim.engine, c = sim.pumps();
   if (c !== builtPumps) buildStation(c);
-  if (!e) { for (const car of cars.values()) scene.remove(car.obj); cars.clear(); lastVehicleCount = 0; return; }
+  if (!e) { for (const car of cars.values()) scene.remove(car.obj); cars.clear(); lastVehicleCount = 0; lastDeliveries = 0; return; }
   const live = new Set();
   spawnedThisFrame = 0;
   e.waiting.forEach((v, i) => {
@@ -1572,7 +1783,7 @@ function sync() {
     }
   });
   for (const [id, car] of cars) {
-    if (live.has(id) || car.mode === "leave" || car.mode === "balk") continue;
+    if (live.has(id) || car.mode === "leave" || car.mode === "balk" || car.mode === "tanker") continue;
     if (car.mode === "pump") {
       const z = car.obj.position.z;
       setPath(car, [new THREE.Vector3(16, 0, z), new THREE.Vector3(26, 0, ROAD_Z - 2.5), new THREE.Vector3(140, 0, ROAD_Z - 2.5)]);
@@ -1588,7 +1799,10 @@ function sync() {
     }
   }
   lastVehicleCount = e.vehicles.length;
+  if (e.fuel && e.deliveries > lastDeliveries) startTankerVisit();      // a tanker arrived in the simulation
+  lastDeliveries = e.deliveries || 0;
 }
+let lastDeliveries = 0;
 let lastVehicleCount = 0;
 
 function move(dt) {
@@ -1618,7 +1832,7 @@ function updatePumps() {
     const v = e && e.pumpVeh[p];
     const car = v && cars.get(v.id);
     const parked = car && car.mode === "pump" && car.path.length === 0;
-    slot.screen.material.emissive.setHex(v ? 0x2fd17a : 0x1a3a40);
+    slot.screen.material.emissive.setHex(e && e.fuel && !e.open() ? 0xd12f2f : v ? 0x2fd17a : 0x1a3a40);
     slot.hose.visible = !!parked;
     if (parked) {
       const prog = Math.max(0, Math.min(1, (e.clock - v.start) / v.service));
@@ -1638,6 +1852,91 @@ function updatePumps() {
 // ---------------- Floating labels ----------------
 function tag(text, cls = "") { const d = document.createElement("div"); d.className = "tag3d " + cls; d.textContent = text; host.appendChild(d); return d; }
 const pumpTags = [], overflowTag = tag("", "warn"), statusTag = tag("");
+const dryTag = tag("NO PETROL · waiting for the tanker", "warn big"), tankerTag = tag("", "good");
+
+// ---- Tanker truck (modelled in code) and the fill point beside the kiosk ----
+function makeTanker() {
+  const g = new THREE.Group(), add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
+  const white = new THREE.MeshStandardMaterial({ color: 0xf4f4f0, roughness: 0.5 });
+  const steel = new THREE.MeshStandardMaterial({ color: 0xc9ced6, metalness: 0.7, roughness: 0.3 });
+  const red = new THREE.MeshStandardMaterial({ color: 0xc8102e, roughness: 0.45 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x1a1c20, roughness: 0.7 });
+  add(new THREE.BoxGeometry(2.3, 0.45, 8.6), dark, 0, 0.85, 0);                     // chassis
+  add(new THREE.BoxGeometry(2.4, 2.1, 2.1), white, 0, 1.95, 3.15);                  // cab
+  add(new THREE.BoxGeometry(2.42, 0.8, 0.05), new THREE.MeshStandardMaterial({ color: 0x9fd3f0, roughness: 0.1 }), 0, 2.45, 4.21);
+  add(new THREE.BoxGeometry(2.44, 0.35, 2.12), red, 0, 1.15, 3.15);                 // cab stripe
+  const tank = add(new THREE.CylinderGeometry(1.12, 1.12, 5.6, 24), steel, 0, 2.25, -1.1); tank.rotation.x = Math.PI / 2;
+  const band = add(new THREE.CylinderGeometry(1.15, 1.15, 0.9, 24), red, 0, 2.25, -1.1); band.rotation.x = Math.PI / 2;
+  const wheelGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.35, 16); wheelGeo.rotateZ(Math.PI / 2);
+  for (const z of [3.0, -1.7, -3.1]) for (const x of [-1.05, 1.05]) { const w = add(wheelGeo, dark, x, 0.55, z); w.name = "wheel"; }
+  const wrap = new THREE.Group(); wrap.add(g); wrap.userData.name = "tanker"; return wrap;
+}
+const tankerTemplate = makeTanker();
+{ const fillPoint = new THREE.Group();
+  fillPoint.add(box(1.2, 0.9, 1.2, M.brand, 0, 0.45, 0)); fillPoint.add(box(0.5, 0.25, 0.5, M.steel, 0, 1.0, 0));
+  fillPoint.position.set(30.5, 0.15, -7); scene.add(fillPoint); }
+const TANKER_IN = [new THREE.Vector3(34, 0, ROAD_Z - 2.5), new THREE.Vector3(34, 0, -3)];
+const TANKER_OUT = [new THREE.Vector3(36, 0, 16), new THREE.Vector3(44, 0, ROAD_Z - 2.5), new THREE.Vector3(160, 0, ROAD_Z - 2.5)];
+function startTankerVisit() {
+  const now = performance.now(), existing = cars.get("tanker");
+  if (existing && existing.phase !== "out") { existing.holdUntil = Math.max(existing.holdUntil || 0, now) + 1600; return; }
+  const obj = tankerTemplate.clone(true);
+  obj.position.set(-120, 0.2, ROAD_Z - 2.5); scene.add(obj);
+  const wheels = []; obj.traverse(o => { if (o.name === "wheel") wheels.push(o); });
+  const car = { obj, path: [], heading: Math.PI / 2, wheels, mode: "tanker", phase: "in", holdUntil: 0 };
+  cars.set("tanker", car); setPath(car, TANKER_IN);
+}
+function updateTanker(now) {
+  const car = cars.get("tanker");
+  if (car && car.phase === "in" && car.path.length === 0) { car.phase = "hold"; car.holdUntil = Math.max(car.holdUntil, now + 1600); }
+  if (car && car.phase === "hold" && now > car.holdUntil) { car.phase = "out"; car.mode = "leave"; setPath(car, TANKER_OUT); }
+  const holding = car && car.phase === "hold";
+  tankerTag.textContent = `Tanker refilling +${TANK.tankerL.toLocaleString()} L`;
+  if (holding) placeTag(tankerTag, car.obj.position.clone().add(new THREE.Vector3(0, 5, 0))); else tankerTag.style.display = "none";
+}
+
+// ---- QR scan pop-ups: shown during each driver's scan (at least ~1 s, so they can be read at high speed) ----
+const QR_SVG = (() => {
+  let cells = ""; const r = mulberry(11);
+  for (let y = 0; y < 9; y++) for (let x = 0; x < 9; x++) {
+    const finder = (x < 3 && y < 3) || (x > 5 && y < 3) || (x < 3 && y > 5);
+    if (finder ? !(x % 6 === 1 && y % 6 === 1) : r() > 0.5) cells += `<rect x="${x}" y="${y}" width="1" height="1"/>`;
+  }
+  return `<svg viewBox="0 0 9 9" fill="#0f172a" shape-rendering="crispEdges">${cells}</svg>`;
+})();
+const qrPops = [], qrState = [];
+function updateQR(now) {
+  const e = sim.engine, qrOn = e && sim.runParams && sim.runParams.q !== null;
+  while (qrPops.length < pumpSlots.length) {
+    const el = document.createElement("div"); el.className = "qrpop"; host.appendChild(el); qrPops.push(el); qrState.push({});
+  }
+  qrPops.forEach((el, p) => {
+    const st = qrState[p], v = qrOn && p < pumpSlots.length ? e.pumpVeh[p] : null;
+    if (!qrOn || p >= pumpSlots.length) { el.style.display = "none"; st.vid = null; return; }
+    if (v && v.scan > 0 && st.vid !== v.id) Object.assign(st, { vid: v.id, seen: now, scan: v.scan, refused: v.litres === 0, resultAt: null });
+    if (st.vid == null) { el.style.display = "none"; return; }
+    const scanDone = !v || v.id !== st.vid || e.clock - v.start >= st.scan;
+    if (st.resultAt == null && scanDone && now - st.seen > 900) st.resultAt = now;
+    if (st.resultAt != null && now - st.resultAt > 1300) { st.vid = null; el.style.display = "none"; return; }
+    const state = st.resultAt == null ? "scan" : st.refused ? "no" : "ok";
+    if (el.dataset.state !== state) {
+      el.dataset.state = state; el.className = `qrpop ${state === "scan" ? "" : state}`;
+      const pump = `P${p + 1} · `;
+      el.innerHTML = state === "scan" ? `<div class="qr">${QR_SVG}<div class="scanline"></div></div><div>${pump}Scanning QR…<small>National Fuel Pass</small></div>`
+        : state === "ok" ? `<div class="qr">${QR_SVG}</div><div>${pump}✓ Quota OK<small>refuelling</small></div>`
+        : `<div class="qr">${QR_SVG}</div><div>${pump}✕ Quota exhausted<small>no fuel this week</small></div>`;
+    }
+    placeTag(el, new THREE.Vector3(2, 4.8, pumpSlots[p].z + 2.1));
+  });
+  // Stack pop-ups that overlap on screen (pumps can line up behind each other from some angles).
+  const placed = [];
+  for (const el of qrPops) {
+    if (el.style.display === "none") continue;
+    let top = parseFloat(el.style.top); const left = parseFloat(el.style.left), w = el.offsetWidth, h = el.offsetHeight;
+    for (const r of placed) if (Math.abs(left - r.left) < (w + r.w) / 2 && Math.abs(top - r.top) < h + 4) top = r.top + h + 6;
+    el.style.top = `${top}px`; placed.push({ left, top, w });
+  }
+}
 function placeTag(el, v3) {
   const p = v3.clone().project(camera);
   const visible = p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1;
@@ -1657,6 +1956,7 @@ function updateTags() {
   const e = sim.engine, hidden = e ? Math.max(0, e.waiting.length - MAX_SHOWN) : 0;
   overflowTag.textContent = `+${hidden} more waiting on the road`;
   if (hidden > 0) placeTag(overflowTag, new THREE.Vector3(GATE.x, 3, ROAD_Z - 2)); else overflowTag.style.display = "none";
+  if (e && e.fuel && !e.open()) placeTag(dryTag, new THREE.Vector3(0, 9.5, 0)); else dryTag.style.display = "none";
   statusTag.textContent = e ? `Queue: ${e.waiting.length} waiting` : "Press Start";
   placeTag(statusTag, queueSlot(ROW_LEN - 1).add(new THREE.Vector3(0, 4.2, -3)));
 }
@@ -1688,7 +1988,7 @@ let last = performance.now(), signTimer = 0;
 function loop(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (window.scene3dActive) {
-    sync(); move(dt); updatePumps(); updateTags(); controls.update();
+    sync(); move(dt); updatePumps(); updateTags(); updateTanker(now); updateQR(now); controls.update();
     signTimer -= dt; if (signTimer <= 0) { drawSign(); signTimer = 0.25; }
     renderer.render(scene, camera);
   }
