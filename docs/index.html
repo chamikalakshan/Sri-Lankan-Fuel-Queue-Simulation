@@ -154,6 +154,7 @@
 <script>
 "use strict";
 // ---------------- Random numbers (seeded, two independent streams) ----------------
+// mulberry32: public-domain 32-bit generator by Tommy Ettinger.
 function mulberry32(seed) {
   let a = seed >>> 0;
   return function () {
