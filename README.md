@@ -2,7 +2,7 @@
 
 How many pumps keep the mean wait at a crisis-era fuel station under one hour? This project is a verified M/M/c discrete-event simulation with confidence intervals, plus an in-browser demo.
 
-**Live demo:** https://chamikalakshan.github.io/fuel-queue-simulator/ &nbsp;·&nbsp; [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/chamikalakshan/fuel-queue-simulator/blob/main/notebook/fuel-queue-simulator.ipynb)
+**Live demo:** https://chamikalakshan.github.io/Sri-Lankan-Fuel-Queue-Simulation/ &nbsp;·&nbsp; [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/chamikalakshan/Sri-Lankan-Fuel-Queue-Simulation/blob/main/notebook/Sri-Lankan-Fuel-Queue-Simulation.ipynb)
 
 ![3D web demo: cars and tuk-tuks queue for two pumps at a Sri Lankan fuel station, with palms, paddy fields and hill country](figures/demo_3d_day.png)
 
@@ -19,7 +19,7 @@ All rates are illustrative assumptions, not measurements.
 - **Notebook:** click *Open in Colab*, then choose *Runtime → Run all*. It needs no setup and finishes in a few minutes on a free CPU runtime. To run it locally:
   ```bash
   pip install -r requirements.txt
-  jupyter notebook notebook/fuel-queue-simulator.ipynb
+  jupyter notebook notebook/Sri-Lankan-Fuel-Queue-Simulation.ipynb
   ```
 - **Demo:** open the live link above, or double-click `docs/index.html`. It is client-side only. The 3D view loads three.js from a CDN and falls back to a 2D view when offline.
 
