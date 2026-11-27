@@ -1142,7 +1142,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 host.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(42, 2, 0.5, 600);
+const camera = new THREE.PerspectiveCamera(42, 2, 1, 600);   // near plane 1: better depth precision, no ground flicker
 const HOME = { pos: new THREE.Vector3(-66, 30, 62), target: new THREE.Vector3(-8, 2, -2) };
 camera.position.copy(HOME.pos);
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -1202,15 +1202,15 @@ function flat(w, d, mat, x, z, y = 0.02) {
 // ---------------- Static world: ground, road, forecourt, trees, kiosk ----------------
 const ROAD_Z = 30, QUEUE_HEAD = new THREE.Vector3(-12, 0, -2), SLOT = 5.4, ROW_LEN = 7, ROW_GAP = 5, MAX_ROWS = 5;
 scene.add(flat(600, 600, M.grass, 0, 0, 0));
-scene.add(flat(600, 12, M.asphalt, 0, ROAD_Z, 0.03));
-for (let x = -290; x < 300; x += 8) scene.add(flat(4, 0.35, M.paint, x, ROAD_Z, 0.05));
-scene.add(flat(86, 52, M.asphalt, -18, 4, 0.04));                 // forecourt and queue area
-scene.add(flat(26, 34, M.concrete, 0, -3, 0.06));                  // concrete apron under canopy
+scene.add(flat(600, 12, M.asphalt, 0, ROAD_Z, 0.10));
+for (let x = -290; x < 300; x += 8) scene.add(flat(4, 0.35, M.paint, x, ROAD_Z, 0.22));
+scene.add(flat(86, 52, M.asphalt, -18, 4, 0.14));                 // forecourt and queue area
+scene.add(flat(26, 34, M.concrete, 0, -3, 0.18));                  // concrete apron under canopy
 for (let r = 0; r < MAX_ROWS; r++) {                               // painted queue lanes
   const z = QUEUE_HEAD.z + r * ROW_GAP;
-  scene.add(flat(ROW_LEN * SLOT + 2, 0.2, M.yellow, QUEUE_HEAD.x - (ROW_LEN - 1) * SLOT / 2, z - 2.5, 0.07));
+  scene.add(flat(ROW_LEN * SLOT + 2, 0.2, M.yellow, QUEUE_HEAD.x - (ROW_LEN - 1) * SLOT / 2, z - 2.5, 0.22));
 }
-scene.add(flat(0.3, ROW_GAP * MAX_ROWS, M.yellow, QUEUE_HEAD.x - (ROW_LEN - 1) * SLOT - 4, QUEUE_HEAD.z + 7.5, 0.07));
+scene.add(flat(0.3, ROW_GAP * MAX_ROWS, M.yellow, QUEUE_HEAD.x - (ROW_LEN - 1) * SLOT - 4, QUEUE_HEAD.z + 7.5, 0.22));
 
 const kiosk = new THREE.Group();
 kiosk.add(box(16, 5, 9, M.white, 0, 2.5, 0));
@@ -1416,30 +1416,89 @@ async function loadModels() {
     const wrap = new THREE.Group(); wrap.add(root); wrap.userData.name = name;
     templates.push(wrap);
   }
-  // Three-wheelers (tuk-tuks), modelled in code. Interleave them so roughly one vehicle in three is a tuk-tuk.
+  // Mix in three-wheelers and motorbikes (modelled in code): about 6 cars, 4 tuk-tuks and 3 bikes in every 13 vehicles.
+  const cars6 = templates.splice(0);
   const tuks = [0x8b1e2d, 0x1f7a3a, 0x1d4f91, 0xd8a31a].map(makeTukTuk);
-  const mixed = [];
-  templates.forEach((t, i) => { mixed.push(t); if (i % 2 === 1 && tuks.length) mixed.push(tuks.shift()); });
-  templates.length = 0; templates.push(...mixed, ...tuks);
+  const bikes = [[0xc8102e, 0x2f6fd0], [0x1b1d22, 0xf2c230], [0x1f6f8b, 0x2fbf71]].map(([b, r]) => makeBike(b, r));
+  const order = "CCTCBCTCBCTBT";      // C = car, T = tuk-tuk, B = bike
+  let ci = 0, ti = 0, bi = 0;
+  for (const k of order) templates.push(k === "C" ? cars6[ci++] : k === "T" ? tuks[ti++] : bikes[bi++]);
 }
 
+// Bajaj-style three-wheeler: a curved side profile extruded across the width, canvas roof, one front wheel.
 function makeTukTuk(color) {
-  const body = new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.1 });
-  const black = new THREE.MeshStandardMaterial({ color: 0x1a1d22, roughness: 0.7 });
-  const chrome = new THREE.MeshStandardMaterial({ color: 0xd9dde2, metalness: 0.8, roughness: 0.25 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x9fd3f0, roughness: 0.1, transparent: true, opacity: 0.7 });
-  const g = new THREE.Group(), add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
-  add(new THREE.BoxGeometry(1.5, 0.75, 2.5), body, 0, 0.75, -0.15);          // passenger tub
-  add(new THREE.BoxGeometry(1.1, 1.05, 0.7), body, 0, 1.05, 1.15);            // front cowl
-  add(new THREE.BoxGeometry(1.0, 0.65, 0.06), glass, 0, 1.85, 1.2).rotation.x = -0.25;   // windscreen
-  add(new THREE.BoxGeometry(1.62, 0.12, 2.6), black, 0, 2.45, -0.05);         // canvas roof
-  add(new THREE.BoxGeometry(1.62, 0.9, 0.08), black, 0, 2.0, -1.33);          // rear canopy
-  for (const x of [-0.72, 0.72]) add(new THREE.BoxGeometry(0.06, 1.2, 0.06), chrome, x, 1.8, 0.85);   // roof posts
-  add(new THREE.BoxGeometry(1.3, 0.12, 0.3), chrome, 0, 0.45, 1.55);          // bumper
-  add(new THREE.SphereGeometry(0.13, 10, 8), new THREE.MeshStandardMaterial({ color: 0xfff6d5, emissive: 0xfff0b0, emissiveIntensity: 0.6 }), 0, 1.35, 1.52);
-  const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.22, 14); wheelGeo.rotateZ(Math.PI / 2);
-  for (const [x, z] of [[0, 1.15], [-0.7, -0.95], [0.7, -0.95]]) { const w = add(wheelGeo, black, x, 0.32, z); w.name = "wheel"; }
+  const body = new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness: 0.15 });
+  const black = new THREE.MeshStandardMaterial({ color: 0x15171b, roughness: 0.75, side: THREE.DoubleSide });
+  const chrome = new THREE.MeshStandardMaterial({ color: 0xdfe3e8, metalness: 0.85, roughness: 0.25 });
+  const seat = new THREE.MeshStandardMaterial({ color: 0x3a2a22, roughness: 0.8 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0xa9d8f2, roughness: 0.05, transparent: true, opacity: 0.55 });
+  const g = new THREE.Group();
+  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
+
+  // Side profile in (z, y): flat floor, tapered nose, rounded front cowl, low passenger tub, curved rear.
+  const sh = new THREE.Shape();
+  sh.moveTo(-1.25, 0.38); sh.lineTo(0.95, 0.38);
+  sh.quadraticCurveTo(1.48, 0.42, 1.42, 0.92);            // nose
+  sh.quadraticCurveTo(1.36, 1.46, 1.02, 1.5);             // front cowl up to the dash
+  sh.lineTo(0.86, 1.06); sh.lineTo(-0.5, 1.06);            // open cab sides
+  sh.lineTo(-1.02, 1.28); sh.quadraticCurveTo(-1.32, 1.27, -1.3, 0.98);   // rear seat back
+  sh.lineTo(-1.25, 0.38);
+  const bodyGeo = new THREE.ExtrudeGeometry(sh, { depth: 1.26, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.06, bevelSegments: 2, curveSegments: 10 });
+  bodyGeo.rotateY(-Math.PI / 2); bodyGeo.translate(0.63, 0, 0);   // profile x -> world z, width along x
+  add(bodyGeo, body, 0, 0, 0);
+
+  // Curved canvas roof (half cylinder, flattened), rear canvas, roof posts.
+  const roofGeo = new THREE.CylinderGeometry(0.76, 0.76, 2.35, 18, 1, true, -Math.PI / 2, Math.PI);
+  roofGeo.rotateX(-Math.PI / 2); roofGeo.scale(1, 0.32, 1);     // axis along the length, arch pointing up
+  add(roofGeo, black, 0, 2.02, -0.12);
+  add(new THREE.BoxGeometry(1.42, 0.78, 0.05), black, 0, 1.66, -1.27);
+  for (const [x, z] of [[-0.64, 0.92], [0.64, 0.92], [-0.66, -1.2], [0.66, -1.2]])
+    add(new THREE.CylinderGeometry(0.03, 0.03, 0.62, 6), chrome, x, 1.74, z);
+  add(new THREE.BoxGeometry(1.06, 0.5, 0.04), glass, 0, 1.76, 1.0).rotation.x = -0.32;   // windscreen
+  add(new THREE.CylinderGeometry(0.028, 0.028, 0.95, 6), chrome, 0, 1.42, 0.86).rotation.z = Math.PI / 2;   // handlebar
+  add(new THREE.BoxGeometry(0.5, 0.16, 0.42), seat, 0, 1.12, 0.42);            // driver seat
+  add(new THREE.BoxGeometry(1.16, 0.2, 0.5), seat, 0, 1.12, -0.78);            // rear bench
+  add(new THREE.BoxGeometry(1.16, 0.45, 0.12), seat, 0, 1.38, -1.05);          // bench back
+  add(new THREE.SphereGeometry(0.12, 12, 8), new THREE.MeshStandardMaterial({ color: 0xfff6d5, emissive: 0xfff0b0, emissiveIntensity: 0.7 }), 0, 1.08, 1.46);
+  add(new THREE.BoxGeometry(1.3, 0.09, 0.09), chrome, 0, 0.5, -1.33);          // rear bumper
+
+  // Wheels: one in front under a mudguard, two at the back.
+  const wheelGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.2, 16); wheelGeo.rotateZ(Math.PI / 2);
+  for (const [x, z] of [[0, 1.12], [-0.68, -0.85], [0.68, -0.85]]) { const w = add(wheelGeo, black, x, 0.3, z); w.name = "wheel"; }
+  const guard = new THREE.TorusGeometry(0.36, 0.045, 6, 14, Math.PI); guard.rotateY(Math.PI / 2);
+  add(guard, body, 0, 0.3, 1.12);
   const wrap = new THREE.Group(); g.scale.setScalar(1.25); wrap.add(g); wrap.userData.name = "tuk-tuk";
+  return wrap;
+}
+
+// Motorbike with a rider (helmet, arms on the handlebar).
+function makeBike(bodyColor, shirtColor) {
+  const paint = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.35, metalness: 0.3 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x1a1c20, roughness: 0.7 });
+  const chrome = new THREE.MeshStandardMaterial({ color: 0xdfe3e8, metalness: 0.85, roughness: 0.25 });
+  const shirt = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.8 });
+  const skin = new THREE.MeshStandardMaterial({ color: 0x8d5a3b, roughness: 0.8 });
+  const g = new THREE.Group();
+  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
+  const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.12, 18); wheelGeo.rotateZ(Math.PI / 2);
+  for (const z of [0.72, -0.72]) { const w = add(wheelGeo, dark, 0, 0.34, z); w.name = "wheel"; add(new THREE.CylinderGeometry(0.1, 0.1, 0.14, 10).rotateZ(Math.PI / 2), chrome, 0, 0.34, z); }
+  add(new THREE.BoxGeometry(0.22, 0.34, 0.5), dark, 0, 0.52, 0.02);                          // engine
+  add(new THREE.CapsuleGeometry(0.17, 0.42, 4, 10).rotateX(Math.PI / 2), paint, 0, 0.9, 0.22);   // fuel tank
+  add(new THREE.BoxGeometry(0.26, 0.1, 0.62), dark, 0, 0.9, -0.36);                          // seat
+  add(new THREE.BoxGeometry(0.24, 0.12, 0.5), paint, 0, 0.78, -0.72);                        // tail
+  const fork = add(new THREE.CylinderGeometry(0.035, 0.035, 0.85, 6), chrome, 0, 0.72, 0.62); fork.rotation.x = 0.35;
+  add(new THREE.CylinderGeometry(0.025, 0.025, 0.7, 6).rotateZ(Math.PI / 2), chrome, 0, 1.12, 0.52);   // handlebar
+  add(new THREE.SphereGeometry(0.1, 10, 8), new THREE.MeshStandardMaterial({ color: 0xfff6d5, emissive: 0xfff0b0, emissiveIntensity: 0.7 }), 0, 0.98, 0.72);
+  add(new THREE.CylinderGeometry(0.05, 0.06, 0.7, 8).rotateX(Math.PI / 2), chrome, 0.16, 0.42, -0.42);   // exhaust
+  // Rider.
+  const torso = add(new THREE.CapsuleGeometry(0.19, 0.42, 4, 10), shirt, 0, 1.42, -0.18); torso.rotation.x = 0.38;
+  add(new THREE.SphereGeometry(0.19, 14, 10), paint, 0, 1.92, 0.02);                          // helmet
+  for (const x of [-0.22, 0.22]) {
+    const arm = add(new THREE.CapsuleGeometry(0.06, 0.42, 3, 6), shirt, x, 1.36, 0.22); arm.rotation.x = 1.15;
+    const leg = add(new THREE.CapsuleGeometry(0.08, 0.46, 3, 6), dark, x * 0.8, 0.86, 0.02); leg.rotation.x = 1.25;
+    add(new THREE.SphereGeometry(0.06, 8, 6), skin, x * 1.1, 1.14, 0.48);                     // hands on the bars
+  }
+  const wrap = new THREE.Group(); g.scale.setScalar(1.3); wrap.add(g); wrap.userData.name = "bike";
   return wrap;
 }
 
@@ -1453,11 +1512,14 @@ function queueSlot(i) {
   return new THREE.Vector3(QUEUE_HEAD.x - along * SLOT, 0, QUEUE_HEAD.z + row * ROW_GAP);
 }
 const MAX_SHOWN = ROW_LEN * MAX_ROWS;
-const ENTRY = new THREE.Vector3(-110, 0, ROAD_Z + 2.5), GATE = new THREE.Vector3(-62, 0, ROAD_Z - 4);
+const ENTRY = new THREE.Vector3(-110, 0, ROAD_Z - 2.5), GATE = new THREE.Vector3(-62, 0, ROAD_Z - 4);   // left-hand traffic, as in Sri Lanka
+let spawnedThisFrame = 0;
 function spawn(id, startAt) {
   const t = templates[id % templates.length].clone(true);
   const wheels = []; t.traverse(o => { if (/wheel/i.test(o.name)) wheels.push(o); });
-  t.position.copy(startAt); scene.add(t);
+  t.position.copy(startAt); t.position.y = 0.2;               // sit on top of the forecourt surface
+  t.position.x -= 7 * spawnedThisFrame++;                      // several arrivals in one frame start spaced out
+  scene.add(t);
   const car = { obj: t, path: [], heading: Math.PI / 2, wheels, mode: "new" };
   cars.set(id, car); return car;
 }
@@ -1477,12 +1539,18 @@ function sync() {
   if (c !== builtPumps) buildStation(c);
   if (!e) { for (const car of cars.values()) scene.remove(car.obj); cars.clear(); lastVehicleCount = 0; return; }
   const live = new Set();
+  spawnedThisFrame = 0;
   e.waiting.forEach((v, i) => {
     if (i >= MAX_SHOWN) return;
     live.add(v.id);
     let car = cars.get(v.id);
     const slot = queueSlot(i);
-    if (!car) { car = spawn(v.id, ENTRY); setPath(car, [GATE, new THREE.Vector3(GATE.x, 0, slot.z), slot]); car.mode = "wait"; car.slot = i; }
+    if (!car) {
+      car = spawn(v.id, ENTRY);
+      const gapZ = slot.z + ROW_GAP / 2;                         // the empty strip between two lanes
+      setPath(car, [GATE, new THREE.Vector3(GATE.x, 0, gapZ), new THREE.Vector3(slot.x, 0, gapZ), slot]);
+      car.mode = "wait"; car.slot = i;
+    }
     else if (car.mode === "wait" && car.slot !== i) {
       const pts = [];
       const r0 = Math.floor(car.slot / ROW_LEN), r1 = Math.floor(i / ROW_LEN);
@@ -1516,7 +1584,7 @@ function sync() {
     const v = e.vehicles[k];
     if (v.balked) {
       const car = spawn(1e9 + k, ENTRY); car.mode = "balk";
-      setPath(car, [new THREE.Vector3(140, 0, ROAD_Z + 2.5)]);
+      setPath(car, [new THREE.Vector3(140, 0, ROAD_Z - 2.5)]);
     }
   }
   lastVehicleCount = e.vehicles.length;
