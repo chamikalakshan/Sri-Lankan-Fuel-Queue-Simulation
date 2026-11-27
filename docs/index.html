@@ -1101,7 +1101,7 @@ function drawScene() {
 function drawChart() {
   const cv = $("chart"); const { ctx, w, h } = fitCanvas(cv);
   ctx.clearRect(0, 0, w, h);
-  const p = params(); const key = `${p.lam}|${p.s}`; const nb = p.K === null ? NOTEBOOK[key] : null;   // notebook grid has no balking
+  const p = params(); const key = `${p.lam}|${p.s}`; const nb = p.K === null && !crisisMode(p) ? NOTEBOOK[key] : null;   // notebook grid: no balking, no crisis rules
   const L = 64, R = 12, T = 12, B = 36, yMin = 0.01, yMax = 1000;
   const X = c => L + (c - 0.5) / 4 * (w - L - R);
   const Y = v => T + (Math.log10(yMax) - Math.log10(Math.max(yMin, Math.min(yMax, v)))) /

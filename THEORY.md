@@ -66,5 +66,24 @@ Conditional on waiting, the wait is exponential with rate $c\mu-\lambda$, so $P(
 | Wait tail $P(W_q>t)$, $t=0\ldots30$ min | within 0.02 |
 | RMSE vs $N$ runs | slope −0.43 (theory −0.5) |
 | Balking vs exact M/M/c/N | balk fraction within 0.002, wait within 0.05 min |
+| Fuel fixture (tanker at minute 5) | waits exactly [0, 4, 5] min, litres balance |
+| Unlimited tank vs core engine | all 4,373 waits identical |
+| One pump with QR scans vs Pollaczek–Khinchine | 4.31 [4.16, 4.45] vs 4.25 min |
 
-The M/M/1 target lies just outside its CI. Three further sets of 100 replications (7.84, 8.10 and 8.03 min) and one 2-million-minute run (7.97 min) show this was sampling variation, not bias.
+The M/M/1 target lies just outside its CI. Three further sets of 100 replications (7.84, 8.10 and 8.03 min) and one 2-million-minute run (7.97 min) show this was sampling variation, not bias. Near capacity (ρ = 0.983), the notebook's Cell 11 shows the 30 run means spread from 77 to 155 min, and a fresh seed set gives 122 [105, 140] min, which covers the Erlang-C value of 117.
+
+## 7. Crisis extension: QR quota refusals and tanker deliveries
+
+**Pump time with the QR check.** $S = U + B\,F$, where the scan $U\sim\mathrm{U}(a,b)$ with $a=20$ s and $b=30$ s; $B=0$ with probability $q$ (quota used up, so the driver leaves after the scan) and $B=1$ otherwise; and $F$ is an exponential refuel with mean $f=s-\tfrac{a+b}{2}$. Then
+
+$$E[S]=\tfrac{a+b}{2}+(1-q)f,\qquad E[S^2]=\tfrac{a^2+ab+b^2}{3}+(1-q)\big((a+b)f+2f^2\big).$$
+
+For one pump, the Pollaczek–Khinchine formula gives the exact mean wait for any pump-time distribution:
+
+$$W_q=\frac{\lambda E[S^2]}{2(1-\rho)},\qquad \rho=\lambda E[S].$$
+
+With several pumps there is no closed form, so the extension is estimated by simulation, and the one-pump case is the verification target.
+
+**Fuel stock.** The tank holds up to 13,600 L and starts with 6,600 L. A refuel takes 10 L when it starts, and refused drivers take 0 L. A 6,600 L tanker arrives on average every $T$ hours, with each gap uniform on $[0.5T, 1.5T]$. Pumps close while the tank holds less than one fill, and drivers keep waiting. At a shared timestamp the order is: release pumps, then add any delivery, then dispatch, then add arrivals. A steady state requires the supply ratio $\dfrac{6600/T}{\lambda(1-q)\cdot 10}>1$. When it is at most 1, the model reports no steady state instead of an estimate.
+
+**Statistics.** Besides the cohort mean wait, each run records the share of drivers refused and the fraction of the measurement window with the tank dry. Fuel scenarios use 3 days of warm-up and 30 days of measurement, with 20 replications sharing driver streams across refusal rates (common random numbers).
